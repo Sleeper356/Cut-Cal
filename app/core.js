@@ -62,20 +62,21 @@ function planFFD(groups,C){
 // o: {stock,kerf,trim (mm), parts:[{tag,len(mm),qty}]}; fmt(mm)->text for messages
 function optimizeBars(o,fmt=v=>String(v)){
   const I=v=>Math.round(v*S),errs=[];
-  const stock=I(o.stock),kerf=I(o.kerf||0),trim=I(o.trim||0);
+  const stock=I(o.stock),kerf=I(o.kerf||0),trim=I(o.trim||0),drop=I(o.drop||0);
   if(!(stock>0))errs.push('Enter the bar length.');
   if(isNaN(kerf)||kerf<0)errs.push('Kerf must be 0 or more.');
-  if(isNaN(trim)||trim<0)errs.push('End trim must be 0 or more.');
-  const usable=stock-trim,groups=[];
+  if(isNaN(trim)||trim<0)errs.push('Start trim must be 0 or more.');
+  if(isNaN(drop)||drop<0)errs.push('End drop must be 0 or more.');
+  const usable=stock-trim-drop,fit=drop>0?usable-kerf:usable,groups=[];
   (o.parts||[]).forEach((p,i)=>{
     const len=I(+p.len),qty=Math.round(parse(p.qty)),tag=p.tag||String.fromCharCode(65+i);
     if(!(len>0)||!(qty>0)){errs.push(`Part ${tag}: check length and quantity.`);return}
-    if(stock>0&&len>usable)errs.push(`Part ${tag} (${fmt(len/S)}) is longer than the usable bar (${fmt(usable/S)}).`);
+    if(stock>0&&len>fit)errs.push(`Part ${tag} (${fmt(len/S)}) is longer than the usable bar (${fmt(Math.max(0,fit)/S)}).`);
     else groups.push({tag,len,qty,w:len+kerf});
   });
   if(errs.length||!groups.length)return{errs,groups:[]};
   groups.sort((a,b)=>b.w-a.w);
-  const C=usable+kerf; // last part may end exactly at the bar end, no cut after it
+  const C=drop>0?usable:usable+kerf; // no drop: last part may end at the bar end with no cut after it; with a drop, every part needs its cut
   const a=planBestFill(groups,C),b=planFFD(groups,C);
   const score=bars=>{const off=bars.map(p=>C-p.reduce((s,k,i)=>s+k*groups[i].w,0));return[bars.length,-off.reduce((s,o)=>s+o*o,0)]};
   const sa=score(a),sb=score(b);
@@ -90,7 +91,7 @@ function optimizeBars(o,fmt=v=>String(v)){
     return{n,pcs,off:mm(Math.max(0,usable-sum-cnt*kerf))};
   }).sort((x,y)=>x.off-y.off);
   const total=bars.length*stock,partsLen=groups.reduce((s,g)=>s+g.len*g.qty,0);
-  return{errs,stock:mm(stock),kerf:mm(kerf),trim:mm(trim),usable:mm(usable),groups:G,list,count:bars.length,total:mm(total),
+  return{errs,stock:mm(stock),kerf:mm(kerf),trim:mm(trim),drop:mm(drop),usable:mm(usable),groups:G,list,count:bars.length,total:mm(total),
     cuts:groups.reduce((s,g)=>s+g.qty,0),waste:1-partsLen/total};
 }
 

@@ -185,14 +185,15 @@ nav a[aria-current=page]{color:var(--acc2)}
         <div class="row3">
           <div><label for="stock">Bar length</label><input type="text" id="stock" inputmode="decimal" autocomplete="off"></div>
           <div><label for="kerf">Saw kerf</label><input type="text" id="kerf" inputmode="decimal" autocomplete="off"></div>
-          <div><label for="trim">End trim</label><input type="text" id="trim" inputmode="decimal" autocomplete="off"></div>
+          <div><label for="trim">Start trim</label><input type="text" id="trim" inputmode="decimal" autocomplete="off"></div>
         </div>
+        <div class="row3"><div><label for="drop">End drop</label><input type="text" id="drop" inputmode="decimal" autocomplete="off"></div></div>
         <div class="acts" style="margin-top:8px"><button class="btn sm" id="b-save">Save this length</button></div>
         <h3 style="margin:18px 0 6px;font-size:16px">Saw</h3>
         <div class="shapes" id="saws" role="group" aria-label="Saw"></div>
-        <div class="row2" style="margin-top:8px"><div><input type="text" id="saw-name" autocomplete="off" placeholder="Saw name, e.g. Cold saw" aria-label="Saw name"></div><div><button class="btn sm" id="saw-save" style="width:100%;min-height:44px">Save kerf and trim as this saw</button></div></div>
-        <p class="note">Save each machine once with its kerf and end trim, then tap it to use it.</p>
-        <p class="note">End trim is cut off the start of every bar to square it. Use 0 if bars come clean.</p>
+        <div class="row2" style="margin-top:8px"><div><input type="text" id="saw-name" autocomplete="off" placeholder="Saw name, e.g. Cold saw" aria-label="Saw name"></div><div><button class="btn sm" id="saw-save" style="width:100%;min-height:44px">Save as this saw</button></div></div>
+        <p class="note">Save each machine once with its kerf, start trim and end drop, then tap it to use it.</p>
+        <p class="note">Start trim is cut off the start of every bar to square it. End drop is the piece left at the end that the saw can't cut, like what the vise has to hold. Use 0 if you don't have one.</p>
       </div>
       <div class="card">
         <h2>Parts</h2>
@@ -333,7 +334,7 @@ const fmtMM=mm=>unit==='in'?inTxt(mm)+'″':(+mm.toFixed(1))+' mm';
 
 /* ================= BARS ================= */
 // Bar values are kept in mm so the unit switch never drifts.
-const B_EMPTY=()=>({stock:'',kerf:'',trim:'',parts:[{tag:'A',len:'',qty:''}],mat:{shape:'sqtube',a:'',b:'',t:'',note:''}});
+const B_EMPTY=()=>({stock:'',kerf:'',trim:'',drop:'',parts:[{tag:'A',len:'',qty:''}],mat:{shape:'sqtube',a:'',b:'',t:'',note:''}});
 let bs=load('cc.bars3',null)||B_EMPTY(); // every box starts empty
 let bText={}; // what the user typed, per field, in the current unit
 $('#sample').hidden=true;
@@ -358,19 +359,19 @@ function bDrawParts(){
     <input type="text" aria-label="Quantity" data-i="${i}" data-f="qty" value="${esc(p.qty)}" inputmode="numeric" autocomplete="off">
     <button class="x" data-del="${i}" aria-label="Remove part">×</button></div>`).join('');
 }
-// Saw templates (Manuel: cold saw and band saw lose different amounts): {name,kerf,trim} in mm
+// Saw templates (Manuel: cold saw and band saw lose different amounts): {name,kerf,trim,drop} in mm
 let saws=load('cc.saws',[]);
-function sawDraw(){$('#saws').innerHTML=saws.length?saws.map((w,i)=>`<span style="display:inline-flex;gap:2px"><button aria-pressed="${bs.saw===w.name&&Math.abs((+bs.kerf||0)-w.kerf)<.001&&Math.abs((+bs.trim||0)-w.trim)<.001}" data-saw="${i}" title="kerf ${esc(fmtMM(w.kerf))}, end trim ${esc(fmtMM(w.trim))}">${esc(w.name)} <small style="opacity:.7">${esc(fmtMM(w.kerf))} / ${esc(fmtMM(w.trim))}</small></button><button data-sawdel="${i}" aria-label="Remove ${esc(w.name)}" style="padding:0 10px">×</button></span>`).join(''):'<span class="note" style="margin:0">No saws saved yet.</span>'}
+function sawDraw(){$('#saws').innerHTML=saws.length?saws.map((w,i)=>`<span style="display:inline-flex;gap:2px"><button aria-pressed="${bs.saw===w.name&&Math.abs((+bs.kerf||0)-w.kerf)<.001&&Math.abs((+bs.trim||0)-w.trim)<.001&&Math.abs((+bs.drop||0)-(w.drop||0))<.001}" data-saw="${i}" title="kerf ${esc(fmtMM(w.kerf))}, start trim ${esc(fmtMM(w.trim))}, end drop ${esc(fmtMM(w.drop||0))}">${esc(w.name)} <small style="opacity:.7">kerf ${esc(fmtMM(w.kerf))} · trim ${esc(fmtMM(w.trim))} · drop ${esc(fmtMM(w.drop||0))}</small></button><button data-sawdel="${i}" aria-label="Remove ${esc(w.name)}" style="padding:0 10px">×</button></span>`).join(''):'<span class="note" style="margin:0">No saws saved yet.</span>'}
 let sawDelArm=-1,sawDelT=0;
 $('#saws').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.sawdel!==undefined){const i=+b.dataset.sawdel;if(sawDelArm!==i||Date.now()-sawDelT>3000){sawDelArm=i;sawDelT=Date.now();toast('Tap × again to remove '+saws[i].name);return}
     saws.splice(i,1);store('cc.saws',saws);sawDelArm=-1;sawDraw();return}
-  const w=saws[+b.dataset.saw];bs.kerf=w.kerf;bs.trim=w.trim;bs.saw=w.name;$('#kerf').value=showMM(w.kerf);$('#trim').value=showMM(w.trim);sawDraw();bChanged()});
+  const w=saws[+b.dataset.saw];bs.kerf=w.kerf;bs.trim=w.trim;bs.drop=w.drop||0;bs.saw=w.name;$('#kerf').value=showMM(w.kerf);$('#trim').value=showMM(w.trim);$('#drop').value=showMM(bs.drop);sawDraw();bChanged()});
 $('#saw-save').onclick=()=>{const name=$('#saw-name').value.trim();if(!name){toast('Type a name for the saw first');$('#saw-name').focus();return}
-  if(blank(bs.kerf)||blank(bs.trim)){toast('Enter the saw kerf and end trim first');return}
-  const w={name,kerf:+bs.kerf,trim:+bs.trim},i=saws.findIndex(x=>x.name.toLowerCase()===name.toLowerCase());if(i>=0)saws[i]=w;else saws.push(w);
+  if(blank(bs.kerf)||blank(bs.trim)){toast('Enter the saw kerf and start trim first');return}
+  const w={name,kerf:+bs.kerf,trim:+bs.trim,drop:+bs.drop||0},i=saws.findIndex(x=>x.name.toLowerCase()===name.toLowerCase());if(i>=0)saws[i]=w;else saws.push(w);
   store('cc.saws',saws);bs.saw=name;bSave();$('#saw-name').value='';sawDraw();toast('Saved '+name)};
-function bFill(){sawDraw();['stock','kerf','trim'].forEach(k=>$('#'+k).value=showMM(bs[k]));bDrawParts()}
+function bFill(){sawDraw();['stock','kerf','trim','drop'].forEach(k=>$('#'+k).value=showMM(bs[k]));bDrawParts()}
 const nextTag=()=>{const used=new Set(bs.parts.map(p=>p.tag));for(let i=0;i<26;i++){const t=String.fromCharCode(65+i);if(!used.has(t))return t}return''};
 let bDeb;const bChanged=()=>{bSave();clearTimeout(bDeb);bDeb=setTimeout(bRender,150)};
 $('#parts').addEventListener('input',e=>{const d=e.target.dataset;if(!d.f)return;const v=e.target.value;
@@ -379,7 +380,7 @@ $('#parts').addEventListener('input',e=>{const d=e.target.dataset;if(!d.f)return
 $('#parts').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!==undefined){bs.parts.splice(+d,1);bDrawParts();bChanged()}});
 $('#add').onclick=()=>{bs.parts.push({tag:nextTag(),len:'',qty:''});bDrawParts();bChanged();$('#parts .part:last-child input[data-f=len]').focus()};
 $('#clear').onclick=()=>{bs.parts=[{tag:'A',len:'',qty:''}];$('#sample').hidden=true;bDrawParts();bChanged()};
-['stock','kerf','trim'].forEach(k=>$('#'+k).addEventListener('input',e=>{const t=e.target.value;bs[k]=t.trim()===''?'':readMM(t);if(k!=='stock')sawDraw();bChanged()}));
+['stock','kerf','trim','drop'].forEach(k=>$('#'+k).addEventListener('input',e=>{const t=e.target.value;bs[k]=t.trim()===''?'':readMM(t);if(k!=='stock')sawDraw();bChanged()}));
 
 // Pattern choice (Manuel): cut every bar with one pattern, Pattern 1 by default; parts not in it go on extra bars
 function patPlan(r,pm){
@@ -388,7 +389,7 @@ function patPlan(r,pm){
     const pat=pats[mode],k=new Map();pat.pcs.forEach(g=>k.set(g.tag,(k.get(g.tag)||0)+1));
     const N=Math.max(...r.groups.filter(g=>k.has(g.tag)).map(g=>Math.ceil(g.qty/k.get(g.tag))));
     const rest=r.groups.filter(g=>!k.has(g.tag));
-    const r2=rest.length?optimizeBars({stock:r.stock,kerf:r.kerf,trim:r.trim,parts:rest.map(g=>({tag:g.tag,len:g.len,qty:String(g.qty)}))},fmtMM):{list:[],count:0};
+    const r2=rest.length?optimizeBars({stock:r.stock,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:rest.map(g=>({tag:g.tag,len:g.len,qty:String(g.qty)}))},fmtMM):{list:[],count:0};
     extra=r.groups.filter(g=>k.has(g.tag)&&N*k.get(g.tag)>g.qty).map(g=>[g.tag,N*k.get(g.tag)-g.qty]);
     const count=N+r2.count,total=count*r.stock,need=r.groups.reduce((s,g)=>s+g.len*g.qty,0);
     plan={...r,list:[{...pat,n:N,main:true},...r2.list],count,total,waste:1-need/total};
@@ -397,7 +398,7 @@ function patPlan(r,pm){
 function bRender(){
   const o=$('#b-out'),errs=[];
   const parts=bs.parts.map((p,i)=>({tag:p.tag||String.fromCharCode(65+i),len:p.lenBad?NaN:p.len,qty:p.qty})).filter(p=>!(p.len===''&&String(p.qty).trim()===''));
-  const r=optimizeBars({stock:bs.stock,kerf:bs.kerf,trim:bs.trim,parts:parts.filter(p=>p.len!=='')},fmtMM);
+  const r=optimizeBars({stock:bs.stock,kerf:bs.kerf,trim:bs.trim,drop:bs.drop,parts:parts.filter(p=>p.len!=='')},fmtMM);
   if(blank(bs.stock)&&!bs.parts.some(p=>!blank(p.len))){o.innerHTML='<p class="empty">Pick the material, enter the bar length and your parts to see the cutting plan.</p>';return}
   if(r.errs.length){o.innerHTML=`<div class="card">${r.errs.map(e=>`<p class="err">${esc(e)}</p>`).join('')}</div>`;return}
   if(!r.groups.length){o.innerHTML='<p class="empty">Add parts to see the cutting plan.</p>';return}
@@ -405,11 +406,13 @@ function bRender(){
   const pickHTML=pats.length>1?`<div class="shapes" id="b-pmode" role="group" aria-label="Pattern choice" style="margin:0 0 12px">${pats.map((_,i)=>`<button aria-pressed="${mode===i}" data-pm="${i}">Pattern ${i+1} on every bar</button>`).join('')}<button aria-pressed="${mode==='mix'}" data-pm="mix">Mix patterns (fewest bars, ${r.count})</button></div>`:'';
   const pc=v=>(v/r.stock*100).toFixed(3)+'%';
   const barHTML=pat=>{let h='';
-    if(r.trim)h+=`<i class="t" style="width:${pc(r.trim)}" title="End trim"></i>`;
+    if(r.trim)h+=`<i class="t" style="width:${pc(r.trim)}" title="Start trim"></i>`;
     pat.pcs.forEach((g,j)=>{h+=`<i style="width:${pc(g.len)}" title="${esc(g.tag)} ${esc(fmtMM(g.len))}">${g.len/r.stock>.07?esc(g.tag):''}</i>`;
-      if(r.kerf&&(j<pat.pcs.length-1||pat.off>0))h+=`<i class="k" style="width:max(2px,${pc(r.kerf)})"></i>`});
-    h+=`<i class="o" title="Offcut">${pat.off/r.stock>.12?esc(fmtMM(pat.off)):''}</i>`;
-    return`<div class="bar" role="img" aria-label="Bar cut into ${pat.pcs.map(g=>esc(g.tag)+' '+esc(fmtMM(g.len))).join(', ')}, offcut ${esc(fmtMM(pat.off))}">${h}</div>`};
+      if(r.kerf&&(j<pat.pcs.length-1||pat.off>0||r.drop>0))h+=`<i class="k" style="width:max(2px,${pc(r.kerf)})"></i>`});
+    h+=`<i class="o" title="Offcut" style="${r.drop?`flex:0 0 ${pc(pat.off)}`:''}">${pat.off/r.stock>.12?esc(fmtMM(pat.off)):''}</i>`;
+    if(r.drop)h+=`<i class="t" style="width:${pc(r.drop)}" title="End drop"></i>`;
+    return`<div class="bar" role="img" aria-label="Bar cut into ${pat.pcs.map(g=>esc(g.tag)+' '+esc(fmtMM(g.len))).join(', ')}, offcut ${esc(fmtMM(pat.off+(r.drop||0)))}">${h}</div>`};
+  const offTxt=pat=>fmtMM(pat.off+(r.drop||0))+(r.drop?` (incl. ${fmtMM(r.drop)} drop)`:'');
   const counts=pat=>{const c=new Map();pat.pcs.forEach(g=>c.set(g,(c.get(g)||0)+1));return[...c]};
   const L=v=>unit==='in'?+(v/IN).toFixed(2):Math.round(v);
   o.innerHTML=`
@@ -424,18 +427,18 @@ function bRender(){
   ${pickHTML}
   ${extra.length?`<p class="note" style="margin:0 0 10px">Spare parts from cutting every bar the same: ${extra.map(([t,n])=>`${esc(t)} × ${n}`).join(', ')}</p>`:''}
   ${plan.list.map((pat,i)=>`<div class="pat"><h3><span>${plan===r?'Pattern '+(i+1):pat.main?'Pattern '+(mode+1)+' on every bar':'Extra bars for parts not in Pattern '+(mode+1)}</span><span class="num">× ${pat.n} bar${pat.n>1?'s':''}</span></h3>${barHTML(pat)}
-    <ul class="cuts">${counts(pat).map(([g,k])=>`<li><b>${esc(g.tag)}</b> ${esc(fmtMM(g.len))} × ${k}</li>`).join('')}<li>Offcut <b>${esc(fmtMM(pat.off))}</b></li></ul></div>`).join('')}
+    <ul class="cuts">${counts(pat).map(([g,k])=>`<li><b>${esc(g.tag)}</b> ${esc(fmtMM(g.len))} × ${k}</li>`).join('')}<li>Offcut <b>${esc(offTxt(pat))}</b></li></ul></div>`).join('')}
   <div class="acts" style="margin-top:14px"><button class="btn pri" id="b-add">Add to order list</button><button class="btn" id="b-copy">Copy cut list</button><button class="btn" id="b-print">Print</button></div>
   <p class="note">Plan from a best-fill search per bar, checked against first-fit decreasing. Offcut is what is left after the last cut.</p>`;
   $('#b-copy').onclick=()=>{
-    const lines=[matInfo().desc+(bs.mat.note?', '+bs.mat.note:''),`Cut list: ${plan.count} × ${fmtMM(r.stock)} bars, ${saws.some(w=>w.name===bs.saw)&&$('#saws [aria-pressed=true]')?'saw '+bs.saw+', ':''}kerf ${fmtMM(r.kerf)}, end trim ${fmtMM(r.trim)}`,`Waste ${(plan.waste*100).toFixed(1)}%`,''];
-    plan.list.forEach((pat,i)=>lines.push(`${plan===r?'Pattern '+(i+1):pat.main?'Pattern '+(mode+1)+' (every bar)':'Extra'} × ${pat.n}: `+counts(pat).map(([g,k])=>`${g.tag} ${fmtMM(g.len)}×${k}`).join(', ')+` | offcut ${fmtMM(pat.off)}`));
+    const lines=[matInfo().desc+(bs.mat.note?', '+bs.mat.note:''),`Cut list: ${plan.count} × ${fmtMM(r.stock)} bars, ${saws.some(w=>w.name===bs.saw)&&$('#saws [aria-pressed=true]')?'saw '+bs.saw+', ':''}kerf ${fmtMM(r.kerf)}, start trim ${fmtMM(r.trim)}${r.drop?`, end drop ${fmtMM(r.drop)}`:''}`,`Waste ${(plan.waste*100).toFixed(1)}%`,''];
+    plan.list.forEach((pat,i)=>lines.push(`${plan===r?'Pattern '+(i+1):pat.main?'Pattern '+(mode+1)+' (every bar)':'Extra'} × ${pat.n}: `+counts(pat).map(([g,k])=>`${g.tag} ${fmtMM(g.len)}×${k}`).join(', ')+` | offcut ${offTxt(pat)}`));
     if(extra.length)lines.push('',`Spare parts: ${extra.map(([t,n])=>`${t} × ${n}`).join(', ')}`);
     copy(lines.join('\n'))};
   document.querySelectorAll('#b-pmode [data-pm]').forEach(b=>b.onclick=()=>{bs.pmode=b.dataset.pm==='mix'?'mix':+b.dataset.pm;bSave();bRender()});
   $('#b-print').onclick=()=>{try{print()}catch(e){}};
   $('#b-add').onclick=()=>{const m=matInfo();
-    oAdd({kind:'bar',desc:m.desc,note:bs.mat.note||'',len:r.stock,qty:plan.count,kgPerMM:m.kgPerMM,cut:{pmode:mode,kerf:r.kerf,trim:r.trim,parts:r.groups.map(g=>({tag:g.tag,len:g.len,qty:g.qty}))}});};
+    oAdd({kind:'bar',desc:m.desc,note:bs.mat.note||'',len:r.stock,qty:plan.count,kgPerMM:m.kgPerMM,cut:{pmode:mode,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:r.groups.map(g=>({tag:g.tag,len:g.len,qty:g.qty}))}});};
 }
 
 /* ================= STANDARD SIZES ================= */
@@ -549,7 +552,7 @@ function oAdd(it){
   store('cc.order',order);oBadge();toast(`Added ${it.qty} × ${it.desc}`);
 }
 // Work the bar count out again from the saved cut parts (used when the stock length changes)
-function oRecalc(o){if(!o.cut)return;const r=CutCore.optimizeBars({stock:o.len,kerf:o.cut.kerf,trim:o.cut.trim,parts:o.cut.parts.map(p=>({...p,qty:String(p.qty)}))},fmtMM);
+function oRecalc(o){if(!o.cut)return;const r=CutCore.optimizeBars({stock:o.len,kerf:o.cut.kerf,trim:o.cut.trim,drop:o.cut.drop||0,parts:o.cut.parts.map(p=>({...p,qty:String(p.qty)}))},fmtMM);
   if(r.errs.length){o.err=r.errs[0]}else{o.err='';o.qty=patPlan(r,o.cut.pmode??'mix').plan.count}}
 const lenSel=(o,i)=>{const std=STD_BARS.some(v=>Math.abs(v-o.len)<.01);
   return`<select class="std olen" data-len="${i}" aria-label="Stock length">${STD_BARS.map(v=>`<option value="${v}"${Math.abs(v-o.len)<.01?' selected':''}>${esc(lenTxt(v))} length</option>`).join('')}${std?'':`<option value="${o.len}" selected>${esc(lenTxt(o.len))} length</option>`}<option value="other">Other length…</option></select>`};
