@@ -300,6 +300,7 @@ nav a[aria-current=page]{color:var(--acc2)}
     <button class="btn" id="o-open">Open order file</button><input type="file" id="o-file" accept=".cutcalc,.json" hidden>
     <button class="btn" id="o-clear">Clear list</button>
   </div>
+  <p class="note" id="o-attnote" hidden style="color:var(--acc2)"></p>
 </section>
 
 <!-- ============ CALCULATOR ============ -->
@@ -466,7 +467,7 @@ function bRender(){
   document.querySelectorAll('#b-pmode [data-pm]').forEach(b=>b.onclick=()=>{bs.pmode=b.dataset.pm;bSave();bRender()});
   $('#b-print').onclick=()=>{try{print()}catch(e){}};
   $('#b-add').onclick=()=>{const simple=document.body.classList.contains('simple'),m=simple?{desc:(bs.sdesc||'').trim()||(WOOD?'Lumber':'Bar stock'),kgPerMM:null}:matInfo();
-    oAdd({kind:'bar',desc:m.desc,note:simple?'':bs.mat.note||'',len:r.stock,qty:plan.count,kgPerMM:m.kgPerMM,cut:{pmode:mode,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:parts.filter(p=>p.len!=='').map(p=>({tag:p.tag,len:p.len,qty:Math.round(parse(p.qty))}))}});};
+    oAdd({job:JSON.parse(JSON.stringify({trade:WOOD?'wood':'metal',simple:simple,bs})),kind:'bar',desc:m.desc,note:simple?'':bs.mat.note||'',len:r.stock,qty:plan.count,kgPerMM:m.kgPerMM,cut:{pmode:mode,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:parts.filter(p=>p.len!=='').map(p=>({tag:p.tag,len:p.len,qty:Math.round(parse(p.qty))}))}});};
 }
 
 /* ================= STANDARD SIZES ================= */
@@ -664,7 +665,7 @@ function oRender(){
   if(!order.length){el.innerHTML='<p class="empty">No material yet. Work out a job on Bars or Sheets and tap "Add to order list".</p>';return}
   let tk=0,anyKg=false;
   el.innerHTML=`<table class="ord"><thead><tr><th>QTY</th><th>Material</th><th>Length / size</th><th></th></tr></thead><tbody>${order.map((o,i)=>{const L=oLine(o);if(L.kg){tk+=L.kg;anyKg=true}
-    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}${oChanged(o)?`<span style="color:var(--acc2);display:block">${esc(oChanged(o).trim().replace(/^\(|\)$/g,''))}</span>`:''}</td><td>${o.kind==='bar'?lenSel(o,i)+(o.other?`<input type="text" class="olen-in" data-lenin="${i}" placeholder="type length, e.g. 21′ or 252" autocomplete="off">`:'')+(o.err?`<div class="err" style="font-size:13px">${esc(o.err)}</div>`:'')+(o.cut?'':'<div class="note">QTY not recalculated for this line</div>'):esc(L.size)}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
+    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}${oChanged(o)?`<span style="color:var(--acc2);display:block">${esc(oChanged(o).trim().replace(/^\(|\)$/g,''))}</span>`:''}${o.job||o.sjob?`<button class="btn sm" data-oj="${i}" style="margin-top:6px;min-height:34px">Open job</button>`:''}</td><td>${o.kind==='bar'?lenSel(o,i)+(o.other?`<input type="text" class="olen-in" data-lenin="${i}" placeholder="type length, e.g. 21′ or 252" autocomplete="off">`:'')+(o.err?`<div class="err" style="font-size:13px">${esc(o.err)}</div>`:'')+(o.cut?'':'<div class="note">QTY not recalculated for this line</div>'):esc(L.size)}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
     </table>`;
 }
 function oText(){
@@ -678,11 +679,18 @@ function oText(){
 // ---- order file (.cutcalc): lets the buyer change stock lengths and get new quantities ----
 const oFile=()=>JSON.stringify({app:'CutCalc',v:1,job:$('#o-job').value.trim(),from:oMeta.from||'',items:order},null,1);
 const oFileName=()=>(($('#o-job').value.trim()||'Material order').replace(/[\\/:*?"<>|]+/g,' ').trim())+'.cutcalc';
+// Load the Bars or Sheets job saved with an order line (Manuel: the buyer must see the parts and cut plan, not only the list)
+function oLoadJob(o,quiet){const J=o.job||o.sjob;if(!J)return false;const isBar=!!o.job,wood=J.trade==='wood';
+  if(wood!==WOOD){try{localStorage.setItem((isBar?'cc.bars3':'cc.sheet3')+(wood?'.w':''),JSON.stringify(isBar?J.bs:J.ss));localStorage.setItem('cc.trade',JSON.stringify(J.trade));localStorage.setItem('cc.tab',JSON.stringify(isBar?'bars':'sheets'))}catch(e){}
+    location.hash=isBar?'bars':'sheets';location.reload();return true}
+  if(isBar){bs=JSON.parse(JSON.stringify(J.bs));if(!bs.mat)bs.mat=B_EMPTY().mat;bSave();bFill();mDraw();bRender()}else{ss={...S_DEF,...J.ss};store('cc.sheet3',ss);sFill();sCalc()}
+  if(!quiet)location.hash=isBar?'bars':'sheets';return true}
 function oOpen(text){let j;try{j=JSON.parse(text)}catch(e){toast('That is not a Cut Calc order file');return}
   if(!j||j.app!=='CutCalc'||!Array.isArray(j.items)){toast('That is not a Cut Calc order file');return}
   order=j.items;oMeta={from:j.from||'',reply:true};oMetaSave();if(j.from){$('#o-to').value=j.from;store('cc.orderTo',j.from)}
   if(j.job!=null){$('#o-job').value=j.job;store('cc.orderJob',j.job)}store('cc.order',order);
-  setSimple(false);location.hash='order';oRender();toast(`Opened order${j.job?' – '+j.job:''} (${order.length} line${order.length>1?'s':''})`)}
+  setSimple(false);const first=order.find(o=>o.job&&o.job.trade===(WOOD?'wood':'metal'))||order.find(o=>o.sjob&&o.sjob.trade===(WOOD?'wood':'metal'));if(first)oLoadJob(first,true);
+  location.hash='order';oRender();toast(`Opened order${j.job?' – '+j.job:''} (${order.length} line${order.length>1?'s':''})${first?'. Parts loaded, tap Open job on a line to see its cut plan.':''}`)}
 $('#o-open').onclick=()=>$('#o-file').click();
 $('#o-file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(oOpen);e.target.value=''});
 $('#o-save').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;if(!oMeta.reply){order.forEach(o=>{o.orig={len:o.len,qty:o.qty}});store('cc.order',order)}
@@ -698,7 +706,7 @@ $('#o-list').addEventListener('change',e=>{const t=e.target;
 function parseFeet(t){t=String(t).trim();const m=t.match(/^(\d+(?:\.\d+)?)\s*(?:'|′|ft)\s*(.*)$/i);
   if(m){const rest=m[2].replace(/["″]|in$/gi,'').trim();const r=rest?parse(rest):0;return isNaN(r)?NaN:(+m[1]*12+r)*IN}
   const n=parse(t.replace(/["″]|in$/gi,''));return isNaN(n)?NaN:n*IN}
-$('#o-list').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i===undefined)return;order.splice(+i,1);store('cc.order',order);oRender()});
+$('#o-list').addEventListener('click',e=>{const oj=e.target.dataset.oj;if(oj!==undefined){oLoadJob(order[+oj]);return}const i=e.target.dataset.rm;if(i===undefined)return;order.splice(+i,1);store('cc.order',order);oRender()});
 $('#o-job').value=load('cc.orderJob','');$('#o-to').value=load('cc.orderTo','');
 $('#o-job').addEventListener('input',e=>store('cc.orderJob',e.target.value));
 $('#o-to').addEventListener('input',e=>store('cc.orderTo',e.target.value));
@@ -710,7 +718,8 @@ $('#o-email').onclick=()=>{if(!order.length){toast('The list is empty');return}i
   // the sender's own copy: remember lengths and QTYs as sent, so the buyer's changes can be marked
   if(!oMeta.reply){order.forEach(o=>{o.orig={len:o.len,qty:o.qty}});store('cc.order',order)}
   if(window.cutcalc&&cutcalc.email){toast('Opening Outlook…');(async()=>{if(!oMeta.reply&&cutcalc.me){try{const me=await cutcalc.me();if(me){oMeta.from=me;oMetaSave()}}catch(e){}}
-    const r=await cutcalc.email({to,subject,body:oText(),attach:{name:oFileName(),content:oFile()}});if(!r.ok)toast('Could not open Outlook. Use Copy list instead.');else if(r.via==='mailto')toast('Opened your default mail app')})();return}
+    const r=await cutcalc.email({to,subject,body:oText(),attach:{name:oFileName(),content:oFile()}});const n=$('#o-attnote');n.hidden=!r.saved;if(r.saved)n.innerHTML=`Your mail app can't attach files by itself. The order file <b>${esc(r.saved)}</b> is saved on your Desktop and shown in a folder window: drag it into the email so the buyer can open and change the list.`;
+    if(!r.ok&&!r.saved)toast('Could not open Outlook. Use Copy list instead.');else if(r.via==='mailto'&&!r.saved)toast('Opened your default mail app')})();return}
   location.href=`mailto:${encodeURIComponent(to).replace(/%40/g,'@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(oText())}`};
 let oClearArm=0;$('#o-clear').onclick=e=>{if(!order.length)return;if(Date.now()-oClearArm>3000){oClearArm=Date.now();e.target.textContent='Tap again to clear';setTimeout(()=>e.target.textContent='Clear list',3000);return}
   order=[];store('cc.order',order);oMeta={from:'',reply:false};oMetaSave();oRender();e.target.textContent='Clear list'};
@@ -788,7 +797,7 @@ $('#s-add').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to add yet');
   if(!r.sheets){toast('Enter the quantity needed first');return}
   const t=ss.thick>0?ss.thick:0;
   const mt=metalOf(ss.metal,SHEET_MATS());
-  oAdd({kind:'sheet',desc:withMetal(ss.metal,'Sheet',SHEET_MATS())+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*dens(mt):null})};
+  oAdd({sjob:JSON.parse(JSON.stringify({trade:WOOD?'wood':'metal',ss})),kind:'sheet',desc:withMetal(ss.metal,'Sheet',SHEET_MATS())+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*dens(mt):null})};
 custSetup('s','cc.mySheetMats',()=>mySheetMats,L=>mySheetMats=L,()=>ss.metal,v=>{ss.metal=v;store('cc.sheet3',ss)},()=>{$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS())});
 $('#s-copy').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to copy yet');return}
   copy([`${withMetal(ss.metal,'Sheet',SHEET_MATS())} ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,

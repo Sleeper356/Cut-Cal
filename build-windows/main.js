@@ -100,8 +100,17 @@ $m.Display()`;
     execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',enc],{windowsHide:true,timeout:60000},err=>res(!err));
   });
   if(ok)return{ok:true,via:'outlook'};
+  const {execFile}=require('child_process');
+  // 2) classic Outlook command line can attach a file even when COM is blocked: outlook.exe /c ipm.note /m "mailto" /a "file"
   const q=`mailto:${encodeURIComponent(to||'').replace(/%40/g,'@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  try{await shell.openExternal(q);return{ok:true,via:'mailto'}}catch(e){return{ok:false}}
+  const olk=(()=>{const pf=[process.env['ProgramFiles'],process.env['ProgramFiles(x86)']].filter(Boolean);
+    for(const b of pf)for(const v of['root\\Office16','Office16','root\\Office15','Office15'])
+      {const f=path.join(b,'Microsoft Office',v,'OUTLOOK.EXE');if(fs.existsSync(f))return f}return null})();
+  if(olk&&att){const ok2=await new Promise(res=>{try{const c=execFile(olk,['/c','ipm.note','/m',q.length<1800?q:q.split('&body=')[0],'/a',att],{windowsHide:false});c.on('error',()=>res(false));setTimeout(()=>res(true),1500)}catch(e){res(false)}});
+    if(ok2)return{ok:true,via:'outlook-cmd'}}
+  // 3) default mail app (new Outlook, Mail...): mailto can't attach, so save the order file where it is easy to drag into the email
+  let saved='';if(att){try{const dir=app.getPath('desktop');saved=path.join(dir,path.basename(att));fs.copyFileSync(att,saved);shell.showItemInFolder(saved)}catch(e){saved=''}}
+  try{await shell.openExternal(q);return{ok:true,via:'mailto',saved:saved?path.basename(saved):''}}catch(e){return{ok:false,saved:saved?path.basename(saved):''}}
 });
 Menu.setApplicationMenu(null);
 if(!app.requestSingleInstanceLock())app.quit();
