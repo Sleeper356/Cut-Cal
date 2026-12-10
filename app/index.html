@@ -124,6 +124,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .ord .d span{font-size:14px;color:var(--mute)}
 .ord tfoot td{font-weight:600;border-bottom:0}
 .olist{max-width:900px}
+.olen{margin:0;min-width:150px}.olen-in{margin-top:6px}
 
 /* shell */
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
@@ -261,13 +262,15 @@ nav a[aria-current=page]{color:var(--acc2)}
       <div><label for="o-job">Job or project</label><input type="text" id="o-job" autocomplete="off" placeholder="e.g. Smith gate, PO 1234"></div>
       <div><label for="o-to">Send to (email)</label><input type="text" id="o-to" inputmode="email" autocomplete="off" placeholder="buyer@company.com"></div>
     </div>
-    <p class="note">Add material from the Bars and Sheets tabs with "Add to order list". Same material and length are added together.</p>
+    <p class="note">Add material from the Bars and Sheets tabs with "Add to order list". Same material and length are added together. Change a line's stock length and its QTY is worked out again from the parts.</p>
   </div>
   <div class="card"><div id="o-list"></div></div>
   <div class="acts" style="margin-top:14px">
     <button class="btn pri" id="o-email">Email list</button>
     <button class="btn" id="o-copy">Copy list</button>
     <button class="btn" id="o-print">Print</button>
+    <button class="btn" id="o-save">Save order file</button>
+    <button class="btn" id="o-open">Open order file</button><input type="file" id="o-file" accept=".cutcalc,.json" hidden>
     <button class="btn" id="o-clear">Clear list</button>
   </div>
 </section>
@@ -396,7 +399,7 @@ function bRender(){
     copy(lines.join('\n'))};
   $('#b-print').onclick=()=>{try{print()}catch(e){}};
   $('#b-add').onclick=()=>{const m=matInfo();
-    oAdd({kind:'bar',desc:m.desc,note:bs.mat.note||'',len:r.stock,qty:r.count,kgPerMM:m.kgPerMM});};
+    oAdd({kind:'bar',desc:m.desc,note:bs.mat.note||'',len:r.stock,qty:r.count,kgPerMM:m.kgPerMM,cut:{kerf:r.kerf,trim:r.trim,parts:r.groups.map(g=>({tag:g.tag,len:g.len,qty:g.qty}))}});};
 }
 
 /* ================= STANDARD SIZES ================= */
@@ -444,7 +447,7 @@ function selHTML(key,cur,id){
   return `<select class="std" data-for="${id}" aria-label="Standard sizes"><option value="">Pick size</option>${S.map(x=>{const n=Array.isArray(x)?x[0]:x,lab=Array.isArray(x)&&x[1]?` (${x[1]})`:'';
     return`<option value="${v(n)}"${same(n)?' selected':''}>${v(n)}${u}${lab}</option>`}).join('')}</select>`;
 }
-document.addEventListener('change',e=>{const sel=e.target.closest&&e.target.closest('select.std');if(!sel||!sel.value)return;
+document.addEventListener('change',e=>{const sel=e.target.closest&&e.target.closest('select.std[data-for]');if(!sel||!sel.value)return;
   const inp=$('#'+sel.dataset.for);inp.value=sel.value;inp.dispatchEvent(new Event('input',{bubbles:true}))});
 
 /* ================= MATERIAL ================= */
@@ -500,9 +503,14 @@ const lenTxt=mm=>{if(unit!=='in')return mm>=1000?`${+(mm/1000).toFixed(3)} m`:`$
   const i=mm/IN,ft=Math.floor((i+1e-6)/12),r=i-ft*12;return ft?(Math.abs(r)<.01?`${ft}′`:`${ft}′ ${inTxt(r*IN)}″`):`${inTxt(mm)}″`};
 function oAdd(it){
   const same=order.find(o=>o.kind===it.kind&&o.desc===it.desc&&o.note===it.note&&Math.abs((o.len||0)-(it.len||0))<.01&&Math.abs((o.wid||0)-(it.wid||0))<.01);
-  if(same)same.qty+=it.qty;else order.push(it);
+  if(same){if(same.cut&&it.cut){same.cut.parts=same.cut.parts.concat(it.cut.parts);oRecalc(same)}else same.qty+=it.qty}else order.push(it);
   store('cc.order',order);oBadge();toast(`Added ${it.qty} × ${it.desc}`);
 }
+// Work the bar count out again from the saved cut parts (used when the stock length changes)
+function oRecalc(o){if(!o.cut)return;const r=CutCore.optimizeBars({stock:o.len,kerf:o.cut.kerf,trim:o.cut.trim,parts:o.cut.parts.map(p=>({...p,qty:String(p.qty)}))},fmtMM);
+  if(r.errs.length){o.err=r.errs[0]}else{o.err='';o.qty=r.count}}
+const lenSel=(o,i)=>{const std=STD_BARS.some(v=>Math.abs(v-o.len)<.01);
+  return`<select class="std olen" data-len="${i}" aria-label="Stock length">${STD_BARS.map(v=>`<option value="${v}"${Math.abs(v-o.len)<.01?' selected':''}>${esc(lenTxt(v))} length</option>`).join('')}${std?'':`<option value="${o.len}" selected>${esc(lenTxt(o.len))} length</option>`}<option value="other">Other length…</option></select>`};
 function oBadge(){$('#o-badge').textContent=order.length||''}
 function oLine(o){
   if(o.kind==='sheet'){const kg=o.kgEach?o.kgEach*o.qty:null;
@@ -516,26 +524,48 @@ function oRender(){
   if(!order.length){el.innerHTML='<p class="empty">No material yet. Work out a job on Bars or Sheets and tap "Add to order list".</p>';return}
   let tk=0,anyKg=false;
   el.innerHTML=`<table class="ord"><thead><tr><th>QTY</th><th>Material</th><th>Length / size</th><th></th></tr></thead><tbody>${order.map((o,i)=>{const L=oLine(o);if(L.kg){tk+=L.kg;anyKg=true}
-    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}</td><td>${esc(L.size)}${L.tot?`<br><span class="note">${esc(L.tot)}</span>`:''}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
+    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}</td><td>${o.kind==='bar'?lenSel(o,i)+(o.other?`<input type="text" class="olen-in" data-lenin="${i}" placeholder="type length, e.g. 21′ or 252" autocomplete="off">`:'')+(o.err?`<div class="err" style="font-size:13px">${esc(o.err)}</div>`:'')+(o.cut?'':'<div class="note">QTY not recalculated for this line</div>'):esc(L.size)}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
     </table>`;
 }
 function oText(){
   const job=$('#o-job').value.trim(),d=new Date();
   const L=[`Material order${job?' – '+job:''}`,`Date: ${d.toLocaleDateString()}`,''];
   let tk=0;order.forEach((o,i)=>{const x=oLine(o);if(x.kg)tk+=x.kg;L.push(x.txt)});
+  if(order.some(o=>o.cut))L.push('','Stock length not available? Open the attached Cut Calc order file, pick another length, and the QTY is worked out again.');
   return L.join('\n');
 }
+// ---- order file (.cutcalc): lets the buyer change stock lengths and get new quantities ----
+const oFile=()=>JSON.stringify({app:'CutCalc',v:1,job:$('#o-job').value.trim(),items:order},null,1);
+const oFileName=()=>(($('#o-job').value.trim()||'Material order').replace(/[\\/:*?"<>|]+/g,' ').trim())+'.cutcalc';
+function oOpen(text){let j;try{j=JSON.parse(text)}catch(e){toast('That is not a Cut Calc order file');return}
+  if(!j||j.app!=='CutCalc'||!Array.isArray(j.items)){toast('That is not a Cut Calc order file');return}
+  order=j.items;if(j.job!=null){$('#o-job').value=j.job;store('cc.orderJob',j.job)}store('cc.order',order);
+  location.hash='order';oRender();toast(`Opened order${j.job?' – '+j.job:''} (${order.length} line${order.length>1?'s':''})`)}
+$('#o-open').onclick=()=>$('#o-file').click();
+$('#o-file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(oOpen);e.target.value=''});
+$('#o-save').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;
+  if(window.cutcalc&&cutcalc.saveFile){cutcalc.saveFile({name:oFileName(),content:oFile()}).then(r=>{if(r&&r.ok)toast('Order file saved')});return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([oFile()],{type:'application/json'}));a.download=oFileName();a.click()}catch(e){toast('Saving is not available here')}};
+if(window.cutcalc&&cutcalc.onOpenOrder)cutcalc.onOpenOrder(oOpen);
 $('#o-list').addEventListener('input',e=>{const i=e.target.dataset.q;if(i===undefined)return;const q=Math.round(parse(e.target.value));if(q>0){order[i].qty=q;store('cc.order',order)}});
-$('#o-list').addEventListener('change',()=>oRender());
+$('#o-list').addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.len!==undefined){const o=order[+t.dataset.len];if(t.value==='other'){o.other=true}else{o.other=false;o.len=+t.value;oRecalc(o)}store('cc.order',order)}
+  else if(t.dataset.lenin!==undefined){const o=order[+t.dataset.lenin],v=unit==='in'?(parseFeet(t.value)):readMM(t.value);if(v>0){o.len=v;o.other=false;oRecalc(o);store('cc.order',order)}else{toast('Length not understood');return}}
+  oRender()});
+// lengths in the order list can be typed in feet: 21', 21 ft, 21'6", or plain inches: 252
+function parseFeet(t){t=String(t).trim();const m=t.match(/^(\d+(?:\.\d+)?)\s*(?:'|′|ft)\s*(.*)$/i);
+  if(m){const rest=m[2].replace(/["″]|in$/gi,'').trim();const r=rest?parse(rest):0;return isNaN(r)?NaN:(+m[1]*12+r)*IN}
+  const n=parse(t.replace(/["″]|in$/gi,''));return isNaN(n)?NaN:n*IN}
 $('#o-list').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i===undefined)return;order.splice(+i,1);store('cc.order',order);oRender()});
 $('#o-job').value=load('cc.orderJob','');$('#o-to').value=load('cc.orderTo','');
 $('#o-job').addEventListener('input',e=>store('cc.orderJob',e.target.value));
 $('#o-to').addEventListener('input',e=>store('cc.orderTo',e.target.value));
-$('#o-copy').onclick=()=>{if(!order.length){toast('The list is empty');return}copy(oText(),'Order list copied')};
+const oBad=()=>{if(order.some(o=>o.err)){toast('A line has a stock length that is too short. Fix the red line first.');return true}return false};
+$('#o-copy').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;copy(oText(),'Order list copied')};
 $('#o-print').onclick=()=>{try{print()}catch(e){}};
-$('#o-email').onclick=()=>{if(!order.length){toast('The list is empty');return}
+$('#o-email').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;
   const job=$('#o-job').value.trim(),to=$('#o-to').value.trim(),subject='Material order'+(job?' – '+job:'');
-  if(window.cutcalc&&cutcalc.email){toast('Opening Outlook…');cutcalc.email({to,subject,body:oText()}).then(r=>{if(!r.ok)toast('Could not open Outlook. Use Copy list instead.');else if(r.via==='mailto')toast('Opened your default mail app')});return}
+  if(window.cutcalc&&cutcalc.email){toast('Opening Outlook…');cutcalc.email({to,subject,body:oText(),attach:{name:oFileName(),content:oFile()}}).then(r=>{if(!r.ok)toast('Could not open Outlook. Use Copy list instead.');else if(r.via==='mailto')toast('Opened your default mail app')});return}
   location.href=`mailto:${encodeURIComponent(to).replace(/%40/g,'@')}?subject=${encodeURIComponent('Material order'+(job?' – '+job:''))}&body=${encodeURIComponent(oText())}`};
 let oClearArm=0;$('#o-clear').onclick=e=>{if(!order.length)return;if(Date.now()-oClearArm>3000){oClearArm=Date.now();e.target.textContent='Tap again to clear';setTimeout(()=>e.target.textContent='Clear list',3000);return}
   order=[];store('cc.order',order);oRender();e.target.textContent='Clear list'};

@@ -1,9 +1,13 @@
-const {app,BrowserWindow,Menu,shell,ipcMain}=require('electron');
+const {app,BrowserWindow,Menu,shell,ipcMain,dialog}=require('electron');
 const path=require('path'),fs=require('fs'),os=require('os');
+let win=null,pendingFile=null;
+const orderArg=argv=>argv.find(a=>/\.cutcalc$/i.test(a)&&fs.existsSync(a));
+function sendOrder(f){if(!f)return;try{const t=fs.readFileSync(f,'utf8');win.webContents.send('open-order',t)}catch(e){}}
 function create(){
-  const w=new BrowserWindow({width:1280,height:860,minWidth:360,minHeight:500,title:'Cut Calc',icon:path.join(__dirname,'app','icon-512.png'),autoHideMenuBar:true,backgroundColor:'#ffffff',
+  const w=win=new BrowserWindow({width:1280,height:860,minWidth:360,minHeight:500,title:'Cut Calc',icon:path.join(__dirname,'app','icon-512.png'),autoHideMenuBar:true,backgroundColor:'#ffffff',
     webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
   w.loadFile(path.join(__dirname,'app','index.html'));
+  w.webContents.on('did-finish-load',()=>{if(pendingFile){setTimeout(()=>sendOrder(pendingFile),300);pendingFile=null}});
   const ext=url=>/^(https?|mailto):/i.test(url);
   w.webContents.setWindowOpenHandler(({url})=>{if(ext(url))shell.openExternal(url);return{action:'deny'}});
   w.webContents.on('will-navigate',(e,url)=>{if(ext(url)){e.preventDefault();shell.openExternal(url)}});
@@ -66,17 +70,23 @@ ipcMain.handle('update-install',async(ev)=>{
   return{ok:true,msg:`Installing version ${v}…`};
 });
 ipcMain.handle('app-version',()=>app.getVersion());
+ipcMain.handle('save-file',async(_e,{name,content})=>{
+  const r=await dialog.showSaveDialog(win,{defaultPath:path.join(app.getPath('documents'),name),filters:[{name:'Cut Calc order',extensions:['cutcalc']}]});
+  if(r.canceled||!r.filePath)return{ok:false};fs.writeFileSync(r.filePath,content,'utf8');return{ok:true,path:r.filePath}});
 // ---- Email through Outlook (classic Outlook via COM), fall back to the default mail app ----
-ipcMain.handle('email-outlook',async(_e,{to,subject,body})=>{
+ipcMain.handle('email-outlook',async(_e,{to,subject,body,attach})=>{
+  let att='';if(attach&&attach.content){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cutcalc-'));att=path.join(dir,String(attach.name||'Material order.cutcalc').replace(/[\\/:*?"<>|]+/g,' '));fs.writeFileSync(att,attach.content,'utf8')}
   const b64=v=>Buffer.from(String(v||''),'utf8').toString('base64');
   const ps=`$ErrorActionPreference='Stop'
 $d=[Text.Encoding]::UTF8
 $to=$d.GetString([Convert]::FromBase64String('${b64(to)}'))
 $sub=$d.GetString([Convert]::FromBase64String('${b64(subject)}'))
 $body=$d.GetString([Convert]::FromBase64String('${b64(body)}'))
+$att=$d.GetString([Convert]::FromBase64String('${b64(att)}'))
 $o=New-Object -ComObject Outlook.Application
 $m=$o.CreateItem(0)
 $m.To=$to;$m.Subject=$sub;$m.Body=$body
+if($att){[void]$m.Attachments.Add($att)}
 $m.Display()`;
   const enc=Buffer.from(ps,'utf16le').toString('base64');
   const ok=await new Promise(res=>{
@@ -88,5 +98,10 @@ $m.Display()`;
   try{await shell.openExternal(q);return{ok:true,via:'mailto'}}catch(e){return{ok:false}}
 });
 Menu.setApplicationMenu(null);
-app.whenReady().then(create);
+if(!app.requestSingleInstanceLock())app.quit();
+else{
+  app.on('second-instance',(_e,argv)=>{if(win){if(win.isMinimized())win.restore();win.focus();sendOrder(orderArg(argv))}});
+  pendingFile=orderArg(process.argv)||null;
+  app.whenReady().then(create);
+}
 app.on('window-all-closed',()=>app.quit());
