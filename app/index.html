@@ -190,6 +190,7 @@ nav a[aria-current=page]{color:var(--acc2)}
         <div class="row3" id="m-cust" hidden style="margin:6px 0 10px"><div><input type="text" id="m-cust-n" autocomplete="off" placeholder="Name" aria-label="Custom material name"></div><div><input type="text" id="m-cust-d" inputmode="decimal" autocomplete="off" aria-label="Weight, optional"></div><div><button class="btn sm" id="m-cust-save" style="width:100%;min-height:44px">Save</button></div></div>
         <label>Shape</label>
         <div class="shapes" id="m-shape" role="group" aria-label="Material shape"></div>
+        <div class="row3" id="sh-cust" hidden style="margin:6px 0 10px"><div><input type="text" id="sh-cust-n" autocomplete="off" placeholder="Shape name, e.g. Channel" aria-label="Custom shape name"></div><div><input type="text" id="sh-cust-w" inputmode="decimal" autocomplete="off" aria-label="Weight per length, optional"></div><div><button class="btn sm" id="sh-cust-save" style="width:100%;min-height:44px">Save shape</button></div></div>
         <div class="dims" id="m-dims"></div>
         <label for="m-note">Grade or note</label><input type="text" id="m-note" autocomplete="off" placeholder="e.g. A500, HR, 1020, 4130">
         <p class="wt" id="m-wt"></p>
@@ -357,7 +358,7 @@ const IN=25.4;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Metal / Wood switch (Manuel): wood keeps its own job, lengths, sheet sizes and saws under keys ending in .w
 const WOOD=(()=>{try{return JSON.parse(localStorage.getItem('cc.trade'))==='wood'}catch(e){return false}})();
-const TK=new Set(['cc.bars3','cc.myBars2','cc.mySheets','cc.saws','cc.sheet3','cc.myMats','cc.mySheetMats']),KEY=k=>WOOD&&TK.has(k)?k+'.w':k;
+const TK=new Set(['cc.bars3','cc.myBars2','cc.mySheets','cc.saws','cc.sheet3','cc.myMats','cc.mySheetMats','cc.myShapes']),KEY=k=>WOOD&&TK.has(k)?k+'.w':k;
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(KEY(k)));return v??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(KEY(k),JSON.stringify(v))}catch(e){}};
 let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1600)}
@@ -561,11 +562,17 @@ if(WOOD)SHAPES.splice(0,SHAPES.length,...WOOD_SHAPES);
 const fw=mm=>{if(unit!=='in')return fmtMM(mm);const i=mm/IN,g=Object.entries(GAUGE.tube).find(([,v])=>Math.abs(v-i)<.0005);
   const t=Math.abs(i*16-Math.round(i*16))<.002?inTxt(mm):i.toFixed(3).replace(/^0/,'0');return t+'″'+(g?` (${g[0]} ga)`:'')};
 if(!bs.mat)bs.mat=B_EMPTY().mat;
-const shapeOf=()=>SHAPES.find(x=>x.id===bs.mat.shape)||SHAPES[0];
+// Custom shapes (Manuel): name + free size text + optional weight per length (kg/mm), saved for next time
+let myShapes=load('cc.myShapes',[]); // [{id,name,kgmm}]
+const custShape=c=>({id:c.id,name:c.name,custom:true,kgmm:c.kgmm||0,dims:[]});
+const allShapes=()=>[...SHAPES,...myShapes.map(custShape)];
+const shapeOf=()=>allShapes().find(x=>x.id===bs.mat.shape)||SHAPES[0];
 const tubeBad=()=>{const d=bs.mat,id=shapeOf().id;if(!(d.t>0))return false;
   if(id==='rectube')return d.a>0&&d.b>0&&2*d.t>=Math.min(d.a,d.b);
   return['sqtube','rdtube','dom'].includes(id)&&d.a>0&&2*d.t>=d.a};
-function matInfo(){const sh=shapeOf(),d=bs.mat,ok=!tubeBad()&&sh.dims.every(([k])=>d[k]>0);
+function matInfo(){const sh=shapeOf(),d=bs.mat;
+  if(sh.custom){const mt=metalOf(d.metal),t=(d.ctext||'').trim();return{ok:!!t,desc:withMetal(d.metal,sh.name)+(t?' '+t:''),kgPerMM:sh.kgmm||null,metal:'x',picked:!!mt}}
+  const ok=!tubeBad()&&sh.dims.every(([k])=>d[k]>0);
   const area=ok?sh.area(d):0;
   const mt=metalOf(d.metal);
   return{ok,desc:withMetal(d.metal,sh.name)+(ok?' '+sh.desc(d):''),kgPerMM:area>0?area*dens(mt):null,metal:mt&&mt[2]>0?mt[1].toLowerCase():'',picked:!!mt}}
@@ -573,15 +580,19 @@ const wtTxt=kg=>unit==='in'?`${(kg*2.20462).toLocaleString(undefined,{maximumFra
 const perTxt=kgmm=>unit==='in'?`${(kgmm*2.20462*304.8).toFixed(2)} lb/ft`:`${(kgmm*1000).toFixed(2)} kg/m`;
 function mDraw(){
   $('#m-metal').innerHTML=metalHTML(bs.mat.metal);
-  $('#m-shape').innerHTML=SHAPES.map(x=>`<button data-s="${x.id}" aria-pressed="${x.id===bs.mat.shape}">${x.name}</button>`).join('');
+  $('#m-shape').innerHTML=SHAPES.map(x=>`<button data-s="${x.id}" aria-pressed="${x.id===bs.mat.shape}">${x.name}</button>`).join('')
+    +myShapes.map(c=>`<span style="display:inline-flex;gap:2px"><button data-s="${esc(c.id)}" aria-pressed="${c.id===bs.mat.shape}">${esc(c.name)}</button><button data-sdel="${esc(c.id)}" aria-label="Remove ${esc(c.name)}" style="padding:0 10px">×</button></span>`).join('')
+    +'<button data-sadd="1" style="border-style:dashed">+ Custom</button>';
   // Lumber: one list of nominal sizes (2x4, 3x6...) that fills thickness and width
   const nomSel=shapeOf().id==='lumber'?`<div style="grid-column:1/-1"><label for="m-nom">Nominal size</label><select class="std" id="m-nom" aria-label="Nominal lumber size"><option value="">Pick size</option>${NOM_T.flatMap(([ta,tn])=>NOM_W.filter(([wa])=>wa>=ta).map(([wa,wn])=>{const on=Math.abs(bs.mat.t-ta*IN)<.5&&Math.abs(bs.mat.a-wa*IN)<.5;return`<option value="${ta},${wa}"${on?' selected':''}>${tn}×${wn}</option>`})).join('')}</select></div>`:'';
+  if(shapeOf().custom){$('#m-dims').innerHTML=`<div style="grid-column:1/-1"><label for="m-ctext">Size</label><input type="text" id="m-ctext" autocomplete="off" placeholder="e.g. C4 × 5.4, 1″ hex" value="${esc(bs.mat.ctext||'')}"></div>`;$('#m-note').value=bs.mat.note||'';mWt();return}
   $('#m-dims').innerHTML=nomSel+shapeOf().dims.map(([k,l,dl])=>`<div><label for="m-${k}">${l}</label>${dl?selHTML(dl,bs.mat[k],'m-'+k):'<div class="idsp">or enter ID instead of wall</div>'}<input type="text" id="m-${k}" data-k="${k}" placeholder="${dl?'or type':'ID'}" inputmode="decimal" autocomplete="off" value="${bs.mat[k]>0?esc(showMM(bs.mat[k])):''}"></div>`).join('');
   $('#m-note').value=bs.mat.note||'';mWt();
 }
 function mWt(){const m=matInfo(),d=bs.mat,sh=shapeOf();
   if(d.last==='i'&&d.i>0&&d.a>0&&d.i>=d.a){$('#m-wt').innerHTML='<span class="err">The ID must be smaller than the OD.</span>';return}
   if(tubeBad()){$('#m-wt').innerHTML='<span class="err">The wall is too thick for this size. Check the wall or ID.</span>';return}
+  if(sh.custom){$('#m-wt').textContent=m.ok?m.desc+(m.kgPerMM?` ≈ ${perTxt(m.kgPerMM)}`:''):'Type the size.';return}
   $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':m.picked?(WOOD?' (weight as pine)':' (weight as steel)'):WOOD?' (as pine, pick a species)':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
 function custSetup(k,key,getList,setList,getCur,setCur,redraw){
   const box=$('#'+k+'-metal'),form=$('#'+k+'-cust');let arm='',armT=0;
@@ -596,7 +607,16 @@ function custSetup(k,key,getList,setList,getCur,setCur,redraw){
     const id='c:'+n.toLowerCase(),L=getList().filter(m=>m[0]!==id);L.push([id,n,dv>0?(unit==='in'?dv*16.0185e-9:dv*1e-9):0]);setList(L);store(key,L);
     setCur(id);$('#'+k+'-cust-n').value='';$('#'+k+'-cust-d').value='';form.hidden=true;redraw();toast('Saved '+n)}}
 custSetup('m','cc.myMats',()=>myMats,L=>myMats=L,()=>bs.mat.metal,v=>{bs.mat.metal=v;bSave()},()=>{mDraw();bRender()});
-$('#m-shape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(bs.mat.shape!==b.dataset.s)bs.mat.note='';bs.mat.shape=b.dataset.s;bSave();mDraw();bRender()});
+let shDelArm='',shDelT=0;
+$('#m-dims').addEventListener('input',e=>{if(e.target.id!=='m-ctext')return;bs.mat.ctext=e.target.value;bSave();mWt();bChanged()});
+$('#sh-cust-save').onclick=()=>{const n=$('#sh-cust-n').value.trim();if(!n){toast('Type a name first');return}
+  const wt=$('#sh-cust-w').value.trim(),wv=wt?parse(wt):0;if(wt&&!(wv>0)){toast('Weight must be a number, or leave it empty');return}
+  const id='cs:'+n.toLowerCase();myShapes=myShapes.filter(c=>c.id!==id);myShapes.push({id,name:n,kgmm:wv>0?(unit==='in'?wv/2.20462/304.8:wv/1000):0});store('cc.myShapes',myShapes);
+  bs.mat.shape=id;bs.mat.note='';bSave();$('#sh-cust-n').value='';$('#sh-cust-w').value='';$('#sh-cust').hidden=true;mDraw();bRender();toast('Saved '+n)};
+$('#m-shape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.sadd){const f=$('#sh-cust');f.hidden=!f.hidden;$('#sh-cust-w').placeholder=unit==='in'?'Weight lb/ft (optional)':'Weight kg/m (optional)';if(!f.hidden)$('#sh-cust-n').focus();return}
+  if(b.dataset.sdel){const id=b.dataset.sdel;if(shDelArm!==id||Date.now()-shDelT>3000){shDelArm=id;shDelT=Date.now();toast('Tap × again to remove it');return}
+    myShapes=myShapes.filter(c=>c.id!==id);store('cc.myShapes',myShapes);if(bs.mat.shape===id){bs.mat.shape=SHAPES[0].id;bSave()}mDraw();bRender();return}if(bs.mat.shape!==b.dataset.s)bs.mat.note='';bs.mat.shape=b.dataset.s;bSave();mDraw();bRender()});
 $('#m-dims').addEventListener('change',e=>{if(e.target.id!=='m-nom'||!e.target.value)return;const[t,a]=e.target.value.split(',').map(Number);
   bs.mat.t=t*IN;bs.mat.a=a*IN;bSave();mDraw();bRender()});
 $('#m-dims').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const v=k==='t'?readWall(e.target.value):readMM(e.target.value);bs.mat[k]=v>0?v:'';
