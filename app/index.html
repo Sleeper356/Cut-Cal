@@ -431,6 +431,9 @@ function bRender(){
   const parts=bs.parts.map((p,i)=>({tag:p.tag||String.fromCharCode(65+i),len:p.lenBad?NaN:p.len,qty:p.qty})).filter(p=>!(p.len===''&&String(p.qty).trim()===''));
   const mode=planMode(bs.pmode),r=optimizeBars({stock:bs.stock,kerf:bs.kerf,trim:bs.trim,drop:bs.drop,parts:parts.filter(p=>p.len!==''),inOrder:mode==='order'},fmtMM);
   if(blank(bs.stock)&&!bs.parts.some(p=>!blank(p.len))){o.innerHTML='<p class="empty">Pick the material, enter the bar length and your parts to see the cutting plan.</p>';return}
+  // Free version limit (Manuel, decided 2026-12-10): Simple works out up to 500 parts per job
+  const FREE_MAX=500,isSimple=document.body.classList.contains('simple');
+  if(isSimple&&!r.errs.length&&r.cuts>FREE_MAX){o.innerHTML=`<div class="card"><p class="err">The free version works out up to ${FREE_MAX} parts per job. This job has ${r.cuts}.</p><p class="note">Switch to Full for bigger jobs, or split the job into smaller lists.</p></div>`;return}
   if(r.errs.length){o.innerHTML=`<div class="card">${r.errs.map(e=>`<p class="err">${esc(e)}</p>`).join('')}</div>`;return}
   if(!r.groups.length){o.innerHTML='<p class="empty">Add parts to see the cutting plan.</p>';return}
   const plan=r;
@@ -773,7 +776,8 @@ function sDraw(r){
   s.innerHTML=h;
 }
 function sCalc(){
-  const r=nest({...ss});sLast=r;
+  const over=document.body.classList.contains('simple')&&+ss.qty>500;
+  const r=over?{count:0,parts:[],usagePerSheet:0}:nest({...ss});sLast=r;
   const pct=v=>(v*100).toFixed(1)+'%';
   $('#s-count').textContent=r.count;$('#s-use').textContent=pct(r.usagePerSheet||0);
   $('#s-sheets').textContent=r.sheets??'–';$('#s-spare').textContent=r.sheets?r.spare:'–';
@@ -781,6 +785,7 @@ function sCalc(){
   if(!(ss.sheetL>0&&ss.sheetW>0))msg='Enter the sheet size.';
   else if(!(ss.partL>0&&ss.partW>0))msg='Enter the part size.';
   else if(isNaN(ss.gap)||isNaN(ss.margin))msg='Check the gap and edge margin.';
+  else if(document.body.classList.contains('simple')&&+ss.qty>500)msg=`The free version works out up to 500 parts per job. This job has ${+ss.qty}. Switch to Full for bigger jobs.`;
   else if(r.count===0)msg='The part does not fit on this sheet'+(ss.rotate?'.':'. Try allowing rotation.');
   $('#s-msg').hidden=!msg;$('#s-msg').textContent=msg;
   const rot=r.parts.filter(p=>p.rot).length;
@@ -913,7 +918,7 @@ const TITLES={bars:WOOD?'Lumber cutting':'Bar cutting',sheets:'Parts per sheet',
 function setSimple(on){document.body.classList.toggle('simple',on);try{localStorage.setItem('cc.simple',JSON.stringify(on))}catch(e){}
   document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.mode==='simple')===on))}
 setSimple((()=>{try{return JSON.parse(localStorage.getItem('cc.simple'))===true}catch(e){return false}})());
-document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{setSimple(b.dataset.mode==='simple');route()});
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{setSimple(b.dataset.mode==='simple');bRender();sCalc();route()});
 function route(){
   let h=location.hash.slice(1),v=TITLES[h]?h:(load('cc.tab','bars') in TITLES?load('cc.tab','bars'):'bars');
   document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
