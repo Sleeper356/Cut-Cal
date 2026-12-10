@@ -173,6 +173,9 @@ nav a[aria-current=page]{color:var(--acc2)}
     <div class="inputs">
       <div class="card">
         <h2>Material</h2>
+        <label>Metal</label>
+        <div class="shapes" id="m-metal" role="group" aria-label="Metal" style="margin-bottom:10px"></div>
+        <label>Shape</label>
         <div class="shapes" id="m-shape" role="group" aria-label="Material shape"></div>
         <div class="dims" id="m-dims"></div>
         <label for="m-note">Grade or note</label><input type="text" id="m-note" autocomplete="off" placeholder="e.g. A500, HR, 1020, 4130">
@@ -223,7 +226,8 @@ nav a[aria-current=page]{color:var(--acc2)}
         </div>
         <div class="row2">
           <div><label for="thick">Thickness</label><span id="thick-sel"></span><input type="text" id="thick" inputmode="decimal" autocomplete="off" placeholder="or type, e.g. 11 ga"></div>
-          <div><label for="s-note">Material or note</label><input type="text" id="s-note" autocomplete="off" placeholder="e.g. A36 HR, 304 SS"></div>
+          <div style="grid-column:1/-1"><label>Metal</label><div class="shapes" id="s-metal" role="group" aria-label="Metal"></div></div>
+          <div><label for="s-note">Grade or note</label><input type="text" id="s-note" autocomplete="off" placeholder="e.g. A36 HR, 304 SS"></div>
         </div>
         <div class="row2">
           <div><label for="margin">Edge margin</label><input type="text" id="margin" inputmode="decimal" autocomplete="off"></div>
@@ -491,6 +495,11 @@ document.addEventListener('change',e=>{const sel=e.target.closest&&e.target.clos
 
 /* ================= MATERIAL ================= */
 const KG_MM3=7.85e-6; // steel density
+// Metals (Manuel asked for steel, aluminum, stainless and the rest). Densities in kg/mm3, typical values.
+const METALS=[['steel','Steel',7.85e-6],['stainless','Stainless',7.93e-6],['aluminum','Aluminum',2.70e-6],['brass','Brass',8.50e-6],['copper','Copper',8.96e-6],['bronze','Bronze',8.80e-6],['titanium','Titanium',4.51e-6]];
+const metalOf=id=>METALS.find(m=>m[0]===id);
+const metalHTML=cur=>METALS.map(([id,n])=>`<button data-metal="${id}" aria-pressed="${id===cur}">${n}</button>`).join('');
+const withMetal=(id,name)=>{const m=metalOf(id);return m?m[1]+' '+name.charAt(0).toLowerCase()+name.slice(1):name};
 const SHAPES=[
  {id:'sqtube',name:'Square tube',dims:[['a','Size','sqtube'],['t','Wall','wall']],area:d=>d.a*d.a-Math.max(0,d.a-2*d.t)**2,desc:d=>`${f(d.a)} × ${f(d.a)} × ${fw(d.t)} wall`},
  {id:'rectube',name:'Rect tube',dims:[['a','Height','rect'],['b','Width','rect'],['t','Wall','wall']],area:d=>d.a*d.b-Math.max(0,d.a-2*d.t)*Math.max(0,d.b-2*d.t),desc:d=>`${f(d.a)} × ${f(d.b)} × ${fw(d.t)} wall`},
@@ -511,10 +520,12 @@ const tubeBad=()=>{const d=bs.mat,id=shapeOf().id;if(!(d.t>0))return false;
   return['sqtube','rdtube','dom'].includes(id)&&d.a>0&&2*d.t>=d.a};
 function matInfo(){const sh=shapeOf(),d=bs.mat,ok=!tubeBad()&&sh.dims.every(([k])=>d[k]>0);
   const area=ok?sh.area(d):0;
-  return{ok,desc:sh.name+(ok?' '+sh.desc(d):''),kgPerMM:area>0?area*KG_MM3:null}}
+  const mt=metalOf(d.metal);
+  return{ok,desc:withMetal(d.metal,sh.name)+(ok?' '+sh.desc(d):''),kgPerMM:area>0?area*(mt?mt[2]:KG_MM3):null,metal:mt?mt[1].toLowerCase():''}}
 const wtTxt=kg=>unit==='in'?`${(kg*2.20462).toLocaleString(undefined,{maximumFractionDigits:kg*2.2<10?2:0})} lb`:`${kg.toLocaleString(undefined,{maximumFractionDigits:kg<10?2:0})} kg`;
 const perTxt=kgmm=>unit==='in'?`${(kgmm*2.20462*304.8).toFixed(2)} lb/ft`:`${(kgmm*1000).toFixed(2)} kg/m`;
 function mDraw(){
+  $('#m-metal').innerHTML=metalHTML(bs.mat.metal);
   $('#m-shape').innerHTML=SHAPES.map(x=>`<button data-s="${x.id}" aria-pressed="${x.id===bs.mat.shape}">${x.name}</button>`).join('');
   $('#m-dims').innerHTML=shapeOf().dims.map(([k,l,dl])=>`<div><label for="m-${k}">${l}</label>${dl?selHTML(dl,bs.mat[k],'m-'+k):'<div class="idsp">or enter ID instead of wall</div>'}<input type="text" id="m-${k}" data-k="${k}" placeholder="${dl?'or type':'ID'}" inputmode="decimal" autocomplete="off" value="${bs.mat[k]>0?esc(showMM(bs.mat[k])):''}"></div>`).join('');
   $('#m-note').value=bs.mat.note||'';mWt();
@@ -522,7 +533,8 @@ function mDraw(){
 function mWt(){const m=matInfo(),d=bs.mat,sh=shapeOf();
   if(d.last==='i'&&d.i>0&&d.a>0&&d.i>=d.a){$('#m-wt').innerHTML='<span class="err">The ID must be smaller than the OD.</span>';return}
   if(tubeBad()){$('#m-wt').innerHTML='<span class="err">The wall is too thick for this size. Check the wall or ID.</span>';return}
-  $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)} (steel)`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
+  $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
+$('#m-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;bs.mat.metal=bs.mat.metal===b.dataset.metal?'':b.dataset.metal;bSave();mDraw();bRender()});
 $('#m-shape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(bs.mat.shape!==b.dataset.s)bs.mat.note='';bs.mat.shape=b.dataset.s;bSave();mDraw();bRender()});
 $('#m-dims').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const v=k==='t'?readWall(e.target.value):readMM(e.target.value);bs.mat[k]=v>0?v:'';
   // tubes with an ID box: wall and ID work each other out from the OD
@@ -621,7 +633,7 @@ let oClearArm=0;$('#o-clear').onclick=e=>{if(!order.length)return;if(Date.now()-
   order=[];store('cc.order',order);oMeta={from:'',reply:false};oMetaSave();oRender();e.target.textContent='Clear list'};
 
 /* ================= SHEETS ================= */
-const S_DEF={sheetL:'',sheetW:'',margin:'',partL:'',partW:'',qty:'',gap:'',thick:'',note:'',rotate:true};
+const S_DEF={sheetL:'',sheetW:'',margin:'',partL:'',partW:'',qty:'',gap:'',thick:'',note:'',metal:'',rotate:true};
 let ss={...S_DEF,...load('cc.sheet3',{})};
 const S_STD=[[2000,1000],[2500,1250],[3000,1500],[4000,2000]];
 const S_STD_IN=[[96,48],[120,48],[120,60],[144,48],[144,60]].map(([l,w])=>[l*IN,w*IN]);
@@ -632,7 +644,7 @@ function sChips(){
   $('#s-chips').innerHTML=mySheets.map(([l,w],i)=>`<span class="chip mine"><button data-m="${i}">${f(l)} × ${f(w)}</button><button class="del" data-del="${i}" aria-label="Remove ${f(l)} by ${f(w)}">×</button></span>`).join('')
    +std.map(([l,w],i)=>`<span class="chip"><button data-s="${i}">${f(l)} × ${f(w)}</button></span>`).join('');
 }
-function sFill(){$('#thick-sel').innerHTML=selHTML('sheet',ss.thick,'thick');sLen.forEach(k=>$('#'+k).value=showMM(ss[k]));$('#qty').value=ss.qty;$('#s-note').value=ss.note||'';$('#qty').value=ss.qty;$('#rotate').checked=ss.rotate;sChips()}
+function sFill(){$('#thick-sel').innerHTML=selHTML('sheet',ss.thick,'thick');sLen.forEach(k=>$('#'+k).value=showMM(ss[k]));$('#qty').value=ss.qty;$('#s-note').value=ss.note||'';$('#s-metal').innerHTML=metalHTML(ss.metal);$('#qty').value=ss.qty;$('#rotate').checked=ss.rotate;sChips()}
 $('#s-chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.del!==undefined){mySheets.splice(+d.del,1);store('cc.mySheets',mySheets);sChips();return}
   const [l,w]=d.m!==undefined?mySheets[+d.m]:(unit==='in'?S_STD_IN:S_STD)[+d.s];
@@ -692,9 +704,11 @@ $('#s-note').addEventListener('input',e=>{ss.note=e.target.value;store('cc.sheet
 $('#s-add').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to add yet');return}
   if(!r.sheets){toast('Enter the quantity needed first');return}
   const t=ss.thick>0?ss.thick:0;
-  oAdd({kind:'sheet',desc:'Sheet'+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*KG_MM3:null})};
+  const mt=metalOf(ss.metal);
+  oAdd({kind:'sheet',desc:withMetal(ss.metal,'Sheet')+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*(mt?mt[2]:KG_MM3):null})};
+$('#s-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.metal=ss.metal===b.dataset.metal?'':b.dataset.metal;store('cc.sheet3',ss);$('#s-metal').innerHTML=metalHTML(ss.metal)});
 $('#s-copy').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to copy yet');return}
-  copy([`Sheet ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,
+  copy([`${withMetal(ss.metal,'Sheet')} ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,
    `Part ${fmtMM(ss.partL)} × ${fmtMM(ss.partW)}${ss.rotate?'':' (no rotation)'}`,
    `${r.count} parts per sheet, usage ${(r.usagePerSheet*100).toFixed(1)}%`,
    r.sheets?`${ss.qty} parts need ${r.sheets} sheet${r.sheets>1?'s':''}, ${r.spare} spare`:''].filter(Boolean).join('\n'))};
