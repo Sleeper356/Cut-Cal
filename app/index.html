@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Cut Calc</title>
-<meta name="claude:search" content="Cut Calc, a workshop app for steel fabrication: a linear cutting list optimizer for bar stock and tube (square, rectangular and round tube, DOM, square, round and flat bar, angle) with weight per foot, a parts-per-sheet nesting calculator for steel sheet, an order list that gathers the material for a job to copy, email or print for the buyer, and an inch to mm converter with fractions.">
+<title>CutPilot</title>
+<meta name="claude:search" content="CutPilot, a workshop app for steel fabrication: a linear cutting list optimizer for bar stock and tube (square, rectangular and round tube, DOM, square, round and flat bar, angle) with weight per foot, a parts-per-sheet nesting calculator for steel sheet, an order list that gathers the material for a job to copy, email or print for the buyer, and an inch to mm converter with fractions.">
 <meta name="theme-color" content="#15181c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Cut Calc">
+<meta name="apple-mobile-web-app-title" content="CutPilot">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -153,7 +153,7 @@ nav a[aria-current=page]{color:var(--acc2)}
   nav{top:0;right:auto;width:220px;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:76px 12px 12px;gap:4px;background:var(--card)}
   nav a{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:48px;padding:0 14px;border-radius:10px;font-size:16px}
   nav a[aria-current=page]{background:var(--bg)}
-  nav::before{content:"Cut Calc";position:absolute;top:18px;left:26px;font:700 28px "Barlow Condensed",sans-serif;color:var(--ink)}
+  nav::before{content:"CutPilot";position:absolute;top:18px;left:26px;font:700 28px "Barlow Condensed",sans-serif;color:var(--ink)}
   .toast{bottom:24px;left:calc(50% + 110px)}
   .cv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;max-width:1000px}
   .cv .card+.card{margin-top:0}
@@ -672,8 +672,8 @@ function oText(){
   const job=$('#o-job').value.trim(),d=new Date();
   const L=[`${oMeta.reply?'Changes to material order':'Material order'}${job?' – '+job:''}`,`Date: ${d.toLocaleDateString()}`,''];
   let tk=0;order.forEach((o,i)=>{const x=oLine(o);if(x.kg)tk+=x.kg;L.push(x.txt)});
-  if(oMeta.reply&&order.some(o=>oChanged(o)))L.push('','Changed lines are marked. Open the attached file in Cut Calc to see the updated list.');
-  else if(order.some(o=>o.cut))L.push('','Stock length not available? Open the attached Cut Calc order file, pick another length, and the QTY is worked out again. Then click Email list to send the changes back.');
+  if(oMeta.reply&&order.some(o=>oChanged(o)))L.push('','Changed lines are marked. Open the attached file in CutPilot to see the updated list.');
+  else if(order.some(o=>o.cut))L.push('','Stock length not available? Open the attached CutPilot order file, pick another length, and the QTY is worked out again. Then click Email list to send the changes back.');
   return L.join('\n');
 }
 // ---- order file (.cutcalc): lets the buyer change stock lengths and get new quantities ----
@@ -685,8 +685,8 @@ function oLoadJob(o,quiet){const J=o.job||o.sjob;if(!J)return false;const isBar=
     location.hash=isBar?'bars':'sheets';location.reload();return true}
   if(isBar){bs=JSON.parse(JSON.stringify(J.bs));if(!bs.mat)bs.mat=B_EMPTY().mat;bSave();bFill();mDraw();bRender()}else{ss={...S_DEF,...J.ss};store('cc.sheet3',ss);sFill();sCalc()}
   if(!quiet)location.hash=isBar?'bars':'sheets';return true}
-function oOpen(text){let j;try{j=JSON.parse(text)}catch(e){toast('That is not a Cut Calc order file');return}
-  if(!j||j.app!=='CutCalc'||!Array.isArray(j.items)){toast('That is not a Cut Calc order file');return}
+function oOpen(text){let j;try{j=JSON.parse(text)}catch(e){toast('That is not a CutPilot order file');return}
+  if(!j||j.app!=='CutCalc'||!Array.isArray(j.items)){toast('That is not a CutPilot order file');return}
   order=j.items;oMeta={from:j.from||'',reply:true};oMetaSave();if(j.from){$('#o-to').value=j.from;store('cc.orderTo',j.from)}
   if(j.job!=null){$('#o-job').value=j.job;store('cc.orderJob',j.job)}store('cc.order',order);
   setSimple(false);const first=order.find(o=>o.job&&o.job.trade===(WOOD?'wood':'metal'))||order.find(o=>o.sjob&&o.sjob.trade===(WOOD?'wood':'metal'));if(first)oLoadJob(first,true);

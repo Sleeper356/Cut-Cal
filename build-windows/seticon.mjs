@@ -9,6 +9,6 @@ const groups=ResEdit.Resource.IconGroupEntry.fromEntries(r.entries);
 const id=groups.length?groups[0].id:1,lang=groups.length?groups[0].lang:1033;
 ResEdit.Resource.IconGroupEntry.replaceIconsForResource(r.entries,id,lang,icon.icons.map(i=>i.data));
 const vi=ResEdit.Resource.VersionInfo.fromEntries(r.entries)[0];
-vi.setStringValues({lang:1033,codepage:1200},{ProductName:'Cut Calc',FileDescription:'Cut Calc',CompanyName:'Cut Calc',InternalName:'Cut Calc',OriginalFilename:'Cut Calc.exe'});
+vi.setStringValues({lang:1033,codepage:1200},{ProductName:'CutPilot',FileDescription:'CutPilot',CompanyName:'CutPilot',InternalName:'CutPilot',OriginalFilename:'Cut Calc.exe'});
 vi.setFileVersion(1,0,0,0,1033);vi.setProductVersion(1,0,0,0,1033);vi.outputToResourceEntries(r.entries);
 r.outputResource(e);fs.writeFileSync(exe,Buffer.from(e.generate()));console.log('icon set',id);

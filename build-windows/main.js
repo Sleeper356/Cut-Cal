@@ -4,7 +4,7 @@ let win=null,pendingFile=null;
 const orderArg=argv=>argv.find(a=>/\.cutcalc$/i.test(a)&&fs.existsSync(a));
 function sendOrder(f){if(!f)return;try{const t=fs.readFileSync(f,'utf8');win.webContents.send('open-order',t)}catch(e){}}
 function create(){
-  const w=win=new BrowserWindow({width:1280,height:860,minWidth:360,minHeight:500,title:'Cut Calc',icon:path.join(__dirname,'app','icon-512.png'),autoHideMenuBar:true,backgroundColor:'#ffffff',
+  const w=win=new BrowserWindow({width:1280,height:860,minWidth:360,minHeight:500,title:'CutPilot',icon:path.join(__dirname,'app','icon-512.png'),autoHideMenuBar:true,backgroundColor:'#ffffff',
     webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
   w.loadFile(path.join(__dirname,'app','index.html'));
   w.webContents.on('did-finish-load',()=>{if(pendingFile){setTimeout(()=>sendOrder(pendingFile),300);pendingFile=null}});
@@ -77,7 +77,7 @@ ipcMain.handle('outlook-me',async()=>{
   return await new Promise(res=>{require('child_process').execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',enc],{windowsHide:true,timeout:30000},(err,out)=>{const m=String(out||'').match(/[^\s@]+@[^\s@]+\.[^\s@]+/);res(err||!m?'':m[0])})});
 });
 ipcMain.handle('save-file',async(_e,{name,content})=>{
-  const r=await dialog.showSaveDialog(win,{defaultPath:path.join(app.getPath('documents'),name),filters:[{name:'Cut Calc order',extensions:['cutcalc']}]});
+  const r=await dialog.showSaveDialog(win,{defaultPath:path.join(app.getPath('documents'),name),filters:[{name:'CutPilot order',extensions:['cutcalc']}]});
   if(r.canceled||!r.filePath)return{ok:false};fs.writeFileSync(r.filePath,content,'utf8');return{ok:true,path:r.filePath}});
 // ---- Email through Outlook (classic Outlook via COM), fall back to the default mail app ----
 ipcMain.handle('email-outlook',async(_e,{to,subject,body,attach})=>{
