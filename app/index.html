@@ -176,6 +176,7 @@ nav a[aria-current=page]{color:var(--acc2)}
         <h2>Material</h2>
         <label id="m-metal-l">Metal</label>
         <div class="shapes" id="m-metal" role="group" aria-label="Metal" style="margin-bottom:10px"></div>
+        <div class="row3" id="m-cust" hidden style="margin:6px 0 10px"><div><input type="text" id="m-cust-n" autocomplete="off" placeholder="Name" aria-label="Custom material name"></div><div><input type="text" id="m-cust-d" inputmode="decimal" autocomplete="off" aria-label="Weight, optional"></div><div><button class="btn sm" id="m-cust-save" style="width:100%;min-height:44px">Save</button></div></div>
         <label>Shape</label>
         <div class="shapes" id="m-shape" role="group" aria-label="Material shape"></div>
         <div class="dims" id="m-dims"></div>
@@ -227,7 +228,7 @@ nav a[aria-current=page]{color:var(--acc2)}
         </div>
         <div class="row2">
           <div><label for="thick">Thickness</label><span id="thick-sel"></span><input type="text" id="thick" inputmode="decimal" autocomplete="off" placeholder="or type, e.g. 11 ga"></div>
-          <div style="grid-column:1/-1"><label id="s-metal-l">Metal</label><div class="shapes" id="s-metal" role="group" aria-label="Metal"></div></div>
+          <div style="grid-column:1/-1"><label id="s-metal-l">Metal</label><div class="shapes" id="s-metal" role="group" aria-label="Metal"></div><div class="row3" id="s-cust" hidden style="margin:6px 0 10px"><div><input type="text" id="s-cust-n" autocomplete="off" placeholder="Name" aria-label="Custom material name"></div><div><input type="text" id="s-cust-d" inputmode="decimal" autocomplete="off" aria-label="Weight, optional"></div><div><button class="btn sm" id="s-cust-save" style="width:100%;min-height:44px">Save</button></div></div></div>
           <div><label for="s-note">Grade or note</label><input type="text" id="s-note" autocomplete="off" placeholder="e.g. A36 HR, 304 SS"></div>
         </div>
         <div class="row2">
@@ -326,7 +327,7 @@ const IN=25.4;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Metal / Wood switch (Manuel): wood keeps its own job, lengths, sheet sizes and saws under keys ending in .w
 const WOOD=(()=>{try{return JSON.parse(localStorage.getItem('cc.trade'))==='wood'}catch(e){return false}})();
-const TK=new Set(['cc.bars3','cc.myBars2','cc.mySheets','cc.saws','cc.sheet3']),KEY=k=>WOOD&&TK.has(k)?k+'.w':k;
+const TK=new Set(['cc.bars3','cc.myBars2','cc.mySheets','cc.saws','cc.sheet3','cc.myMats','cc.mySheetMats']),KEY=k=>WOOD&&TK.has(k)?k+'.w':k;
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(KEY(k)));return v??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(KEY(k),JSON.stringify(v))}catch(e){}};
 let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1600)}
@@ -498,10 +499,13 @@ const METALS=[['steel','Steel',7.85e-6],['stainless','Stainless',7.93e-6],['alum
 const LB=v=>v*16.0185e-9;
 const SPECIES=[['pine','Pine',LB(25)],['spf','SPF',LB(26)],['dfir','Douglas fir',LB(33)],['syp','Southern yellow pine',LB(36)],['cedar','Cedar',LB(23)],['poplar','Poplar',LB(29)],['redoak','Red oak',LB(44)],['whiteoak','White oak',LB(47)],['maple','Hard maple',LB(44)],['walnut','Walnut',LB(38)],['cherry','Cherry',LB(35)]];
 const SHEETGOODS=[['ply','Plywood',LB(34)],['baltic','Baltic birch',LB(42)],['mdf','MDF',LB(47)],['osb','OSB',LB(40)],['particle','Particle board',LB(45)],['melamine','Melamine',LB(45)],['hardboard','Hardboard',LB(55)]];
-const BAR_MATS=WOOD?SPECIES:METALS,SHEET_MATS=WOOD?SHEETGOODS:METALS;
-const metalOf=(id,L=BAR_MATS)=>L.find(m=>m[0]===id);
-const metalHTML=(cur,L=BAR_MATS)=>L.map(([id,n])=>`<button data-metal="${id}" aria-pressed="${id===cur}">${n}</button>`).join('');
-const withMetal=(id,name,L=BAR_MATS)=>{const m=metalOf(id,L);return m?m[1]+' '+name.charAt(0).toLowerCase()+name.slice(1):name};
+// Custom materials (Manuel): people add their own metal / species / sheet material, saved for next time. [id,name,kg/mm3 or 0]
+let myMats=load('cc.myMats',[]),mySheetMats=load('cc.mySheetMats',[]);
+const BAR_MATS=()=>[...(WOOD?SPECIES:METALS),...myMats],SHEET_MATS=()=>[...(WOOD?SHEETGOODS:METALS),...mySheetMats];
+const metalOf=(id,L=BAR_MATS())=>L.find(m=>m[0]===id);
+const metalHTML=(cur,L=BAR_MATS())=>L.map(([id,n])=>id.startsWith('c:')?`<span style="display:inline-flex;gap:2px"><button data-metal="${esc(id)}" aria-pressed="${id===cur}">${esc(n)}</button><button data-cdel="${esc(id)}" aria-label="Remove ${esc(n)}" style="padding:0 10px">×</button></span>`:`<button data-metal="${id}" aria-pressed="${id===cur}">${n}</button>`).join('')+'<button data-cadd="1" style="border-style:dashed">+ Custom</button>';
+const dens=mt=>mt&&mt[2]>0?mt[2]:KG_MM3;
+const withMetal=(id,name,L=BAR_MATS())=>{const m=metalOf(id,L);return m?m[1]+' '+name.charAt(0).toLowerCase()+name.slice(1):name};
 const SHAPES=[
  {id:'sqtube',name:'Square tube',dims:[['a','Size','sqtube'],['t','Wall','wall']],area:d=>d.a*d.a-Math.max(0,d.a-2*d.t)**2,desc:d=>`${f(d.a)} × ${f(d.a)} × ${fw(d.t)} wall`},
  {id:'rectube',name:'Rect tube',dims:[['a','Height','rect'],['b','Width','rect'],['t','Wall','wall']],area:d=>d.a*d.b-Math.max(0,d.a-2*d.t)*Math.max(0,d.b-2*d.t),desc:d=>`${f(d.a)} × ${f(d.b)} × ${fw(d.t)} wall`},
@@ -533,7 +537,7 @@ const tubeBad=()=>{const d=bs.mat,id=shapeOf().id;if(!(d.t>0))return false;
 function matInfo(){const sh=shapeOf(),d=bs.mat,ok=!tubeBad()&&sh.dims.every(([k])=>d[k]>0);
   const area=ok?sh.area(d):0;
   const mt=metalOf(d.metal);
-  return{ok,desc:withMetal(d.metal,sh.name)+(ok?' '+sh.desc(d):''),kgPerMM:area>0?area*(mt?mt[2]:KG_MM3):null,metal:mt?mt[1].toLowerCase():''}}
+  return{ok,desc:withMetal(d.metal,sh.name)+(ok?' '+sh.desc(d):''),kgPerMM:area>0?area*dens(mt):null,metal:mt&&mt[2]>0?mt[1].toLowerCase():'',picked:!!mt}}
 const wtTxt=kg=>unit==='in'?`${(kg*2.20462).toLocaleString(undefined,{maximumFractionDigits:kg*2.2<10?2:0})} lb`:`${kg.toLocaleString(undefined,{maximumFractionDigits:kg<10?2:0})} kg`;
 const perTxt=kgmm=>unit==='in'?`${(kgmm*2.20462*304.8).toFixed(2)} lb/ft`:`${(kgmm*1000).toFixed(2)} kg/m`;
 function mDraw(){
@@ -547,8 +551,20 @@ function mDraw(){
 function mWt(){const m=matInfo(),d=bs.mat,sh=shapeOf();
   if(d.last==='i'&&d.i>0&&d.a>0&&d.i>=d.a){$('#m-wt').innerHTML='<span class="err">The ID must be smaller than the OD.</span>';return}
   if(tubeBad()){$('#m-wt').innerHTML='<span class="err">The wall is too thick for this size. Check the wall or ID.</span>';return}
-  $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':WOOD?' (as pine, pick a species)':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
-$('#m-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;bs.mat.metal=bs.mat.metal===b.dataset.metal?'':b.dataset.metal;bSave();mDraw();bRender()});
+  $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':m.picked?(WOOD?' (weight as pine)':' (weight as steel)'):WOOD?' (as pine, pick a species)':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
+function custSetup(k,key,getList,setList,getCur,setCur,redraw){
+  const box=$('#'+k+'-metal'),form=$('#'+k+'-cust');let arm='',armT=0;
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+    if(d.cadd){form.hidden=!form.hidden;$('#'+k+'-cust-n').placeholder=WOOD?(k==='m'?'Name, e.g. Hickory':'Name, e.g. Hardwood ply'):'Name, e.g. 4140 steel';
+      $('#'+k+'-cust-d').placeholder=unit==='in'?'Weight lb/ft³ (optional)':'Weight kg/m³ (optional)';if(!form.hidden)$('#'+k+'-cust-n').focus();return}
+    if(d.cdel){if(arm!==d.cdel||Date.now()-armT>3000){arm=d.cdel;armT=Date.now();toast('Tap × again to remove it');return}
+      setList(getList().filter(m=>m[0]!==d.cdel));store(key,getList());if(getCur()===d.cdel)setCur('');redraw();return}
+    setCur(getCur()===d.metal?'':d.metal);redraw()});
+  $('#'+k+'-cust-save').onclick=()=>{const n=$('#'+k+'-cust-n').value.trim();if(!n){toast('Type a name first');return}
+    const dt=$('#'+k+'-cust-d').value.trim(),dv=dt?parse(dt):0;if(dt&&!(dv>0)){toast('Weight must be a number, or leave it empty');return}
+    const id='c:'+n.toLowerCase(),L=getList().filter(m=>m[0]!==id);L.push([id,n,dv>0?(unit==='in'?dv*16.0185e-9:dv*1e-9):0]);setList(L);store(key,L);
+    setCur(id);$('#'+k+'-cust-n').value='';$('#'+k+'-cust-d').value='';form.hidden=true;redraw();toast('Saved '+n)}}
+custSetup('m','cc.myMats',()=>myMats,L=>myMats=L,()=>bs.mat.metal,v=>{bs.mat.metal=v;bSave()},()=>{mDraw();bRender()});
 $('#m-shape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(bs.mat.shape!==b.dataset.s)bs.mat.note='';bs.mat.shape=b.dataset.s;bSave();mDraw();bRender()});
 $('#m-dims').addEventListener('change',e=>{if(e.target.id!=='m-nom'||!e.target.value)return;const[t,a]=e.target.value.split(',').map(Number);
   bs.mat.t=t*IN;bs.mat.a=a*IN;bSave();mDraw();bRender()});
@@ -660,7 +676,7 @@ function sChips(){
   $('#s-chips').innerHTML=mySheets.map(([l,w],i)=>`<span class="chip mine"><button data-m="${i}">${f(l)} × ${f(w)}</button><button class="del" data-del="${i}" aria-label="Remove ${f(l)} by ${f(w)}">×</button></span>`).join('')
    +std.map(([l,w],i)=>`<span class="chip"><button data-s="${i}">${f(l)} × ${f(w)}</button></span>`).join('');
 }
-function sFill(){$('#thick-sel').innerHTML=selHTML('sheet',ss.thick,'thick');sLen.forEach(k=>$('#'+k).value=showMM(ss[k]));$('#qty').value=ss.qty;$('#s-note').value=ss.note||'';$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS);$('#qty').value=ss.qty;$('#rotate').checked=ss.rotate;sChips()}
+function sFill(){$('#thick-sel').innerHTML=selHTML('sheet',ss.thick,'thick');sLen.forEach(k=>$('#'+k).value=showMM(ss[k]));$('#qty').value=ss.qty;$('#s-note').value=ss.note||'';$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS());$('#qty').value=ss.qty;$('#rotate').checked=ss.rotate;sChips()}
 $('#s-chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.del!==undefined){mySheets.splice(+d.del,1);store('cc.mySheets',mySheets);sChips();return}
   const [l,w]=d.m!==undefined?mySheets[+d.m]:(unit==='in'?S_STD_IN:S_STD)[+d.s];
@@ -720,11 +736,11 @@ $('#s-note').addEventListener('input',e=>{ss.note=e.target.value;store('cc.sheet
 $('#s-add').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to add yet');return}
   if(!r.sheets){toast('Enter the quantity needed first');return}
   const t=ss.thick>0?ss.thick:0;
-  const mt=metalOf(ss.metal,SHEET_MATS);
-  oAdd({kind:'sheet',desc:withMetal(ss.metal,'Sheet',SHEET_MATS)+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*(mt?mt[2]:KG_MM3):null})};
-$('#s-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.metal=ss.metal===b.dataset.metal?'':b.dataset.metal;store('cc.sheet3',ss);$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS)});
+  const mt=metalOf(ss.metal,SHEET_MATS());
+  oAdd({kind:'sheet',desc:withMetal(ss.metal,'Sheet',SHEET_MATS())+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*dens(mt):null})};
+custSetup('s','cc.mySheetMats',()=>mySheetMats,L=>mySheetMats=L,()=>ss.metal,v=>{ss.metal=v;store('cc.sheet3',ss)},()=>{$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS())});
 $('#s-copy').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to copy yet');return}
-  copy([`${withMetal(ss.metal,'Sheet',SHEET_MATS)} ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,
+  copy([`${withMetal(ss.metal,'Sheet',SHEET_MATS())} ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,
    `Part ${fmtMM(ss.partL)} × ${fmtMM(ss.partW)}${ss.rotate?'':' (no rotation)'}`,
    `${r.count} parts per sheet, usage ${(r.usagePerSheet*100).toFixed(1)}%`,
    r.sheets?`${ss.qty} parts need ${r.sheets} sheet${r.sheets>1?'s':''}, ${r.spare} spare`:''].filter(Boolean).join('\n'))};
