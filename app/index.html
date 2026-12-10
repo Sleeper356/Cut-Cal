@@ -499,6 +499,10 @@ $('#m-note').addEventListener('input',e=>{bs.mat.note=e.target.value;bSave()});
 
 /* ================= ORDER LIST ================= */
 let order=load('cc.order',[]);
+let oMeta=load('cc.orderMeta',{from:'',reply:false}); // from: who sent the order; reply: this list came in from someone else
+const oMetaSave=()=>store('cc.orderMeta',oMeta);
+const sameLen=(a,b)=>Math.abs(a-b)<.01;
+const oChanged=o=>!o.orig?(oMeta.reply?' (added)':''):(!sameLen(o.orig.len,o.len)||o.orig.qty!==o.qty)?` (changed from QTY ${o.orig.qty} × ${lenTxt(o.orig.len)})`:'';
 const lenTxt=mm=>{if(unit!=='in')return mm>=1000?`${+(mm/1000).toFixed(3)} m`:`${+mm.toFixed(1)} mm`;
   const i=mm/IN,ft=Math.floor((i+1e-6)/12),r=i-ft*12;return ft?(Math.abs(r)<.01?`${ft}′`:`${ft}′ ${inTxt(r*IN)}″`):`${inTxt(mm)}″`};
 function oAdd(it){
@@ -517,33 +521,35 @@ function oLine(o){
     return{size:`${lenTxt(o.len)} × ${lenTxt(o.wid)}`,tot:'',kg,txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${fmtMM(o.len)} × ${fmtMM(o.wid)} sheet${o.qty>1?'s':''}`}}
   const total=o.len*o.qty,kg=o.kgPerMM?o.kgPerMM*total:null;
   return{size:`${lenTxt(o.len)} length${o.qty>1?'s':''}`,tot:'',kg,
-    txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${lenTxt(o.len)} length${o.qty>1?'s':''}`}
+    txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${lenTxt(o.len)} length${o.qty>1?'s':''}${oChanged(o)}`}
 }
 function oRender(){
   const el=$('#o-list');oBadge();
   if(!order.length){el.innerHTML='<p class="empty">No material yet. Work out a job on Bars or Sheets and tap "Add to order list".</p>';return}
   let tk=0,anyKg=false;
   el.innerHTML=`<table class="ord"><thead><tr><th>QTY</th><th>Material</th><th>Length / size</th><th></th></tr></thead><tbody>${order.map((o,i)=>{const L=oLine(o);if(L.kg){tk+=L.kg;anyKg=true}
-    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}</td><td>${o.kind==='bar'?lenSel(o,i)+(o.other?`<input type="text" class="olen-in" data-lenin="${i}" placeholder="type length, e.g. 21′ or 252" autocomplete="off">`:'')+(o.err?`<div class="err" style="font-size:13px">${esc(o.err)}</div>`:'')+(o.cut?'':'<div class="note">QTY not recalculated for this line</div>'):esc(L.size)}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
+    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}${oChanged(o)?`<span style="color:var(--acc2);display:block">${esc(oChanged(o).trim().replace(/^\(|\)$/g,''))}</span>`:''}</td><td>${o.kind==='bar'?lenSel(o,i)+(o.other?`<input type="text" class="olen-in" data-lenin="${i}" placeholder="type length, e.g. 21′ or 252" autocomplete="off">`:'')+(o.err?`<div class="err" style="font-size:13px">${esc(o.err)}</div>`:'')+(o.cut?'':'<div class="note">QTY not recalculated for this line</div>'):esc(L.size)}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
     </table>`;
 }
 function oText(){
   const job=$('#o-job').value.trim(),d=new Date();
-  const L=[`Material order${job?' – '+job:''}`,`Date: ${d.toLocaleDateString()}`,''];
+  const L=[`${oMeta.reply?'Changes to material order':'Material order'}${job?' – '+job:''}`,`Date: ${d.toLocaleDateString()}`,''];
   let tk=0;order.forEach((o,i)=>{const x=oLine(o);if(x.kg)tk+=x.kg;L.push(x.txt)});
-  if(order.some(o=>o.cut))L.push('','Stock length not available? Open the attached Cut Calc order file, pick another length, and the QTY is worked out again.');
+  if(oMeta.reply&&order.some(o=>oChanged(o)))L.push('','Changed lines are marked. Open the attached file in Cut Calc to see the updated list.');
+  else if(order.some(o=>o.cut))L.push('','Stock length not available? Open the attached Cut Calc order file, pick another length, and the QTY is worked out again. Then click Email list to send the changes back.');
   return L.join('\n');
 }
 // ---- order file (.cutcalc): lets the buyer change stock lengths and get new quantities ----
-const oFile=()=>JSON.stringify({app:'CutCalc',v:1,job:$('#o-job').value.trim(),items:order},null,1);
+const oFile=()=>JSON.stringify({app:'CutCalc',v:1,job:$('#o-job').value.trim(),from:oMeta.from||'',items:order},null,1);
 const oFileName=()=>(($('#o-job').value.trim()||'Material order').replace(/[\\/:*?"<>|]+/g,' ').trim())+'.cutcalc';
 function oOpen(text){let j;try{j=JSON.parse(text)}catch(e){toast('That is not a Cut Calc order file');return}
   if(!j||j.app!=='CutCalc'||!Array.isArray(j.items)){toast('That is not a Cut Calc order file');return}
-  order=j.items;if(j.job!=null){$('#o-job').value=j.job;store('cc.orderJob',j.job)}store('cc.order',order);
+  order=j.items;oMeta={from:j.from||'',reply:true};oMetaSave();if(j.from){$('#o-to').value=j.from;store('cc.orderTo',j.from)}
+  if(j.job!=null){$('#o-job').value=j.job;store('cc.orderJob',j.job)}store('cc.order',order);
   location.hash='order';oRender();toast(`Opened order${j.job?' – '+j.job:''} (${order.length} line${order.length>1?'s':''})`)}
 $('#o-open').onclick=()=>$('#o-file').click();
 $('#o-file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(oOpen);e.target.value=''});
-$('#o-save').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;
+$('#o-save').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;if(!oMeta.reply){order.forEach(o=>{o.orig={len:o.len,qty:o.qty}});store('cc.order',order)}
   if(window.cutcalc&&cutcalc.saveFile){cutcalc.saveFile({name:oFileName(),content:oFile()}).then(r=>{if(r&&r.ok)toast('Order file saved')});return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([oFile()],{type:'application/json'}));a.download=oFileName();a.click()}catch(e){toast('Saving is not available here')}};
 if(window.cutcalc&&cutcalc.onOpenOrder)cutcalc.onOpenOrder(oOpen);
@@ -564,11 +570,14 @@ const oBad=()=>{if(order.some(o=>o.err)){toast('A line has a stock length that i
 $('#o-copy').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;copy(oText(),'Order list copied')};
 $('#o-print').onclick=()=>{try{print()}catch(e){}};
 $('#o-email').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;
-  const job=$('#o-job').value.trim(),to=$('#o-to').value.trim(),subject='Material order'+(job?' – '+job:'');
-  if(window.cutcalc&&cutcalc.email){toast('Opening Outlook…');cutcalc.email({to,subject,body:oText(),attach:{name:oFileName(),content:oFile()}}).then(r=>{if(!r.ok)toast('Could not open Outlook. Use Copy list instead.');else if(r.via==='mailto')toast('Opened your default mail app')});return}
-  location.href=`mailto:${encodeURIComponent(to).replace(/%40/g,'@')}?subject=${encodeURIComponent('Material order'+(job?' – '+job:''))}&body=${encodeURIComponent(oText())}`};
+  const job=$('#o-job').value.trim(),to=$('#o-to').value.trim(),subject=(oMeta.reply?'RE: ':'')+'Material order'+(job?' – '+job:'');
+  // the sender's own copy: remember lengths and QTYs as sent, so the buyer's changes can be marked
+  if(!oMeta.reply){order.forEach(o=>{o.orig={len:o.len,qty:o.qty}});store('cc.order',order)}
+  if(window.cutcalc&&cutcalc.email){toast('Opening Outlook…');(async()=>{if(!oMeta.reply&&cutcalc.me){try{const me=await cutcalc.me();if(me){oMeta.from=me;oMetaSave()}}catch(e){}}
+    const r=await cutcalc.email({to,subject,body:oText(),attach:{name:oFileName(),content:oFile()}});if(!r.ok)toast('Could not open Outlook. Use Copy list instead.');else if(r.via==='mailto')toast('Opened your default mail app')})();return}
+  location.href=`mailto:${encodeURIComponent(to).replace(/%40/g,'@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(oText())}`};
 let oClearArm=0;$('#o-clear').onclick=e=>{if(!order.length)return;if(Date.now()-oClearArm>3000){oClearArm=Date.now();e.target.textContent='Tap again to clear';setTimeout(()=>e.target.textContent='Clear list',3000);return}
-  order=[];store('cc.order',order);oRender();e.target.textContent='Clear list'};
+  order=[];store('cc.order',order);oMeta={from:'',reply:false};oMetaSave();oRender();e.target.textContent='Clear list'};
 
 /* ================= SHEETS ================= */
 const S_DEF={sheetL:'',sheetW:'',margin:'',partL:'',partW:'',qty:'',gap:'',thick:'',note:'',rotate:true};

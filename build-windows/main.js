@@ -70,6 +70,12 @@ ipcMain.handle('update-install',async(ev)=>{
   return{ok:true,msg:`Installing version ${v}…`};
 });
 ipcMain.handle('app-version',()=>app.getVersion());
+// The Outlook user's own email address, so a buyer's reply can come back to them
+ipcMain.handle('outlook-me',async()=>{
+  const ps="$ErrorActionPreference='Stop';$o=New-Object -ComObject Outlook.Application;$u=$o.Session.CurrentUser.AddressEntry;$x=$null;try{$x=$u.GetExchangeUser()}catch{};if($x -and $x.PrimarySmtpAddress){$x.PrimarySmtpAddress}else{$o.Session.Accounts.Item(1).SmtpAddress}";
+  const enc=Buffer.from(ps,'utf16le').toString('base64');
+  return await new Promise(res=>{require('child_process').execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',enc],{windowsHide:true,timeout:30000},(err,out)=>{const m=String(out||'').match(/[^\s@]+@[^\s@]+\.[^\s@]+/);res(err||!m?'':m[0])})});
+});
 ipcMain.handle('save-file',async(_e,{name,content})=>{
   const r=await dialog.showSaveDialog(win,{defaultPath:path.join(app.getPath('documents'),name),filters:[{name:'Cut Calc order',extensions:['cutcalc']}]});
   if(r.canceled||!r.filePath)return{ok:false};fs.writeFileSync(r.filePath,content,'utf8');return{ok:true,path:r.filePath}});

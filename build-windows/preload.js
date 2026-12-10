@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('cutcalc',{
   checkUpdate:()=>ipcRenderer.invoke('update-check'),
   installUpdate:()=>ipcRenderer.invoke('update-install'),
   onProgress:(f)=>ipcRenderer.on('update-progress',(_e,p)=>f(p)),
+  me:()=>ipcRenderer.invoke('outlook-me'),
   saveFile:(f)=>ipcRenderer.invoke('save-file',f),
   onOpenOrder:(f)=>ipcRenderer.on('open-order',(_e,t)=>f(t)),
   email:(m)=>ipcRenderer.invoke('email-outlook',m),
