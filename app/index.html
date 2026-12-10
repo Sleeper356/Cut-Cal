@@ -468,7 +468,7 @@ const STD={in:{
   domWall:[[1,''],[1.5,''],[2,''],[2.5,''],[3,''],[3.5,''],[4,''],[5,''],[6,''],[8,''],[10,'']],
   sheet:[[0.5,''],[0.8,''],[1,''],[1.2,''],[1.5,''],[2,''],[2.5,''],[3,''],[4,''],[5,''],[6,''],[8,''],[10,''],[12,''],[15,''],[20,''],[25,'']],
  }};
-if(WOOD){Object.assign(STD.in,{lumT:[[.75,'1x'],[1.5,'2x'],[3.5,'4x'],[5.5,'6x']],lumW:[[1.5,'2'],[2.5,'3'],[3.5,'4'],[5.5,'6'],[7.25,'8'],[9.25,'10'],[11.25,'12']],
+if(WOOD){Object.assign(STD.in,{lumT:[[.75,'1x'],[1.5,'2x'],[2.5,'3x'],[3.5,'4x'],[5.5,'6x'],[7.25,'8x']],lumW:[[1.5,'2'],[2.5,'3'],[3.5,'4'],[5.5,'6'],[7.25,'8'],[9.25,'10'],[11.25,'12']],
   boardT:[[.25,''],[.375,''],[.5,''],[.625,''],[.75,''],[1,'4/4'],[1.25,'5/4'],[1.5,'6/4'],[2,'8/4']],boardW:[1.5,2.5,3.5,4.5,5.5,7.25,9.25,11.25],
   woodSq:[.75,1,1.5,1.75,2.5,3.5,5.5],dowel:[.125,.1875,.25,.3125,.375,.5,.625,.75,.875,1,1.25,1.5],
   sheet:[[.125,''],[.25,''],[.375,''],[.5,''],[.625,''],[.75,''],[1,''],[1.125,'']]});
@@ -514,7 +514,7 @@ const SHAPES=[
 ];
 const f=mm=>fmtMM(mm);
 // Wood: nominal lumber names when the actual size matches (2x4 = 1 1/2 x 3 1/2)
-const NOM_T=[[.75,1],[1.5,2],[3.5,4],[5.5,6]],NOM_W=[[1.5,2],[2.5,3],[3.5,4],[5.5,6],[7.25,8],[9.25,10],[11.25,12]];
+const NOM_T=[[.75,1],[1.5,2],[2.5,3],[3.5,4],[5.5,6],[7.25,8]],NOM_W=[[1.5,2],[2.5,3],[3.5,4],[5.5,6],[7.25,8],[9.25,10],[11.25,12]];
 const nomOf=(mm,L)=>{const h=L.find(([a])=>Math.abs(a*IN-mm)<.5);return h?h[1]:null};
 const WOOD_SHAPES=[
  {id:'lumber',name:'Dimensional lumber',dims:[['t','Thickness','lumT'],['a','Width','lumW']],area:d=>d.a*d.t,desc:d=>{const a=nomOf(d.t,NOM_T),b=nomOf(d.a,NOM_W);return(a&&b?`${a}×${b} (${f(d.t)} × ${f(d.a)})`:`${f(d.t)} × ${f(d.a)}`)}},
@@ -539,7 +539,9 @@ const perTxt=kgmm=>unit==='in'?`${(kgmm*2.20462*304.8).toFixed(2)} lb/ft`:`${(kg
 function mDraw(){
   $('#m-metal').innerHTML=metalHTML(bs.mat.metal);
   $('#m-shape').innerHTML=SHAPES.map(x=>`<button data-s="${x.id}" aria-pressed="${x.id===bs.mat.shape}">${x.name}</button>`).join('');
-  $('#m-dims').innerHTML=shapeOf().dims.map(([k,l,dl])=>`<div><label for="m-${k}">${l}</label>${dl?selHTML(dl,bs.mat[k],'m-'+k):'<div class="idsp">or enter ID instead of wall</div>'}<input type="text" id="m-${k}" data-k="${k}" placeholder="${dl?'or type':'ID'}" inputmode="decimal" autocomplete="off" value="${bs.mat[k]>0?esc(showMM(bs.mat[k])):''}"></div>`).join('');
+  // Lumber: one list of nominal sizes (2x4, 3x6...) that fills thickness and width
+  const nomSel=shapeOf().id==='lumber'?`<div style="grid-column:1/-1"><label for="m-nom">Nominal size</label><select class="std" id="m-nom" aria-label="Nominal lumber size"><option value="">Pick size</option>${NOM_T.flatMap(([ta,tn])=>NOM_W.filter(([wa])=>wa>=ta).map(([wa,wn])=>{const on=Math.abs(bs.mat.t-ta*IN)<.5&&Math.abs(bs.mat.a-wa*IN)<.5;return`<option value="${ta},${wa}"${on?' selected':''}>${tn}×${wn}</option>`})).join('')}</select></div>`:'';
+  $('#m-dims').innerHTML=nomSel+shapeOf().dims.map(([k,l,dl])=>`<div><label for="m-${k}">${l}</label>${dl?selHTML(dl,bs.mat[k],'m-'+k):'<div class="idsp">or enter ID instead of wall</div>'}<input type="text" id="m-${k}" data-k="${k}" placeholder="${dl?'or type':'ID'}" inputmode="decimal" autocomplete="off" value="${bs.mat[k]>0?esc(showMM(bs.mat[k])):''}"></div>`).join('');
   $('#m-note').value=bs.mat.note||'';mWt();
 }
 function mWt(){const m=matInfo(),d=bs.mat,sh=shapeOf();
@@ -548,6 +550,8 @@ function mWt(){const m=matInfo(),d=bs.mat,sh=shapeOf();
   $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':WOOD?' (as pine, pick a species)':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
 $('#m-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;bs.mat.metal=bs.mat.metal===b.dataset.metal?'':b.dataset.metal;bSave();mDraw();bRender()});
 $('#m-shape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(bs.mat.shape!==b.dataset.s)bs.mat.note='';bs.mat.shape=b.dataset.s;bSave();mDraw();bRender()});
+$('#m-dims').addEventListener('change',e=>{if(e.target.id!=='m-nom'||!e.target.value)return;const[t,a]=e.target.value.split(',').map(Number);
+  bs.mat.t=t*IN;bs.mat.a=a*IN;bSave();mDraw();bRender()});
 $('#m-dims').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const v=k==='t'?readWall(e.target.value):readMM(e.target.value);bs.mat[k]=v>0?v:'';
   // tubes with an ID box: wall and ID work each other out from the OD
   if(shapeOf().dims.some(d=>d[0]==='i')){const m=bs.mat,set=(id,val)=>{const el=$('#m-'+id);if(el&&el!==e.target){el.value=showMM(val);const sl=el.previousElementSibling;if(sl&&sl.tagName==='SELECT')sl.selectedIndex=0}};
