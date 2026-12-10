@@ -127,7 +127,7 @@ function guillotine(L,W,pl,pw,gap,rotate,margin){
   return{count:val[nx*ny-1],parts};
 }
 function nest(o){
-  const{sheetL,sheetW,partL,partW,margin=0,rotate=true}=o,gap=o.gap||0;
+  const{sheetL,sheetW,partL,partW,rotate=true}=o,margin=+o.margin||0,gap=+o.gap||0;
   const L=sheetL-2*margin,W=sheetW-2*margin;
   if(!(L>0&&W>0&&partL>0&&partW>0&&gap>=0))return{count:0,parts:[]};
   const A={l:partL,w:partW,rot:false},B={l:partW,w:partL,rot:true};

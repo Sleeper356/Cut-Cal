@@ -615,7 +615,9 @@ function sDraw(r){
   const show=ss.qty>0&&r.sheets===1?ss.qty:r.count;
   let h=`<rect x="${ox}" y="${oy}" width="${ss.sheetL*k}" height="${ss.sheetW*k}" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.5"/>`;
   if(ss.margin>0)h+=`<rect x="${ox+ss.margin*k}" y="${oy+ss.margin*k}" width="${Math.max(0,(ss.sheetL-2*ss.margin)*k)}" height="${Math.max(0,(ss.sheetW-2*ss.margin)*k)}" fill="none" stroke="var(--ink)" stroke-dasharray="4 3" stroke-width=".8" opacity=".5"/>`;
-  r.parts.forEach((p,i)=>{h+=`<rect x="${ox+p.x*k}" y="${oy+p.y*k}" width="${Math.max(.5,p.l*k)}" height="${Math.max(.5,p.w*k)}" fill="${p.rot?'var(--rot)':'var(--part)'}" stroke="var(--ink)" stroke-width=".8" opacity="${i<show?1:.35}"/>`});
+  // center the nest on the sheet: split the leftover evenly on both sides
+  let cx=0,cy=0;if(r.parts.length){const m=+ss.margin||0,x0=Math.min(...r.parts.map(p=>p.x)),y0=Math.min(...r.parts.map(p=>p.y)),x1=Math.max(...r.parts.map(p=>p.x+p.l)),y1=Math.max(...r.parts.map(p=>p.y+p.w));cx=Math.max(0,((ss.sheetL-m-x1)-(x0-m))/2);cy=Math.max(0,((ss.sheetW-m-y1)-(y0-m))/2)}
+  r.parts.forEach((p,i)=>{h+=`<rect x="${ox+(p.x+cx)*k}" y="${oy+(p.y+cy)*k}" width="${Math.max(.5,p.l*k)}" height="${Math.max(.5,p.w*k)}" fill="${p.rot?'var(--rot)':'var(--part)'}" stroke="var(--ink)" stroke-width=".8" opacity="${i<show?1:.35}"/>`});
   const fs=W<360?11:12;
   h+=`<text x="${ox+ss.sheetL*k/2}" y="${oy+ss.sheetW*k+16}" text-anchor="middle" font-size="${fs}" fill="var(--mute)">${esc(fmtMM(ss.sheetL))}</text>`;
   h+=`<text transform="translate(${ox-8},${oy+ss.sheetW*k/2}) rotate(-90)" text-anchor="middle" font-size="${fs}" fill="var(--mute)">${esc(fmtMM(ss.sheetW))}</text>`;
