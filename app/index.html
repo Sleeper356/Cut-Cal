@@ -24,6 +24,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+/* Simple mode (Manuel): just the linear calculator with trim, drop and blade thickness */
+body.simple #mat-card,body.simple .full-only,body.simple #trade,body.simple nav a[data-v=sheets],body.simple nav a[data-v=order],body.simple #b-add,body.simple #b-out .wt{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif}
@@ -160,6 +162,7 @@ nav a[aria-current=page]{color:var(--acc2)}
     <button class="btn sm" id="install">Install</button>
     <button class="btn sm" id="upd" hidden title="Check for a newer version">Update</button>
     <button class="btn sm" id="newjob" title="Clear Bars and Sheets">New job</button>
+    <div class="seg" role="group" aria-label="Simple or full" id="mode"><button data-mode="simple">Simple</button><button data-mode="full">Full</button></div>
     <div class="seg" role="group" aria-label="Metal or wood" id="trade"><button data-trade="metal">Metal</button><button data-trade="wood">Wood</button></div>
     <div class="seg" role="group" aria-label="Units" id="units">
       <button id="u-in" aria-pressed="true">inch</button><button id="u-mm" aria-pressed="false">mm</button>
@@ -172,7 +175,7 @@ nav a[aria-current=page]{color:var(--acc2)}
 <section id="v-bars" class="view">
   <div class="grid">
     <div class="inputs">
-      <div class="card">
+      <div class="card" id="mat-card">
         <h2>Material</h2>
         <label id="m-metal-l">Metal</label>
         <div class="shapes" id="m-metal" role="group" aria-label="Metal" style="margin-bottom:10px"></div>
@@ -189,15 +192,17 @@ nav a[aria-current=page]{color:var(--acc2)}
         <div class="chips" id="b-chips"></div>
         <div class="row3">
           <div><label for="stock" id="stock-l">Bar length</label><input type="text" id="stock" inputmode="decimal" autocomplete="off"></div>
-          <div><label for="kerf">Saw kerf</label><input type="text" id="kerf" inputmode="decimal" autocomplete="off"></div>
+          <div><label for="kerf">Blade thickness</label><input type="text" id="kerf" inputmode="decimal" autocomplete="off"></div>
           <div><label for="trim">Start trim</label><input type="text" id="trim" inputmode="decimal" autocomplete="off"></div>
         </div>
         <div class="row3"><div><label for="drop">End drop</label><input type="text" id="drop" inputmode="decimal" autocomplete="off"></div></div>
         <div class="acts" style="margin-top:8px"><button class="btn sm" id="b-save">Save this length</button></div>
+        <div class="full-only">
         <h3 style="margin:18px 0 6px;font-size:16px">Saw</h3>
         <div class="shapes" id="saws" role="group" aria-label="Saw"></div>
         <div class="row2" style="margin-top:8px"><div><input type="text" id="saw-name" autocomplete="off" placeholder="Saw name, e.g. Cold saw" aria-label="Saw name"></div><div><button class="btn sm" id="saw-save" style="width:100%;min-height:44px">Save as this saw</button></div></div>
-        <p class="note">Save each machine once with its kerf, start trim and end drop, then tap it to use it.</p>
+        <p class="note">Save each machine once with its blade thickness, start trim and end drop, then tap it to use it.</p>
+        </div>
         <p class="note">Start trim is cut off the start of every bar to square it. End drop is the piece left at the end that the saw can't cut, like what the vise has to hold. Use 0 if you don't have one.</p>
       </div>
       <div class="card">
@@ -428,7 +433,7 @@ function bRender(){
   <div class="acts" style="margin-top:14px"><button class="btn pri" id="b-add">Add to order list</button><button class="btn" id="b-copy">Copy cut list</button><button class="btn" id="b-print">Print</button></div>
   <p class="note">${mode==='order'?'Cut in order starts a new bar when the next part does not fit.':'Best fit: best-fill search per bar, checked against first-fit decreasing.'} Offcut is what is left after the last cut.</p>`;
   $('#b-copy').onclick=()=>{
-    const lines=[matInfo().desc+(bs.mat.note?', '+bs.mat.note:''),`Cut list: ${plan.count} × ${fmtMM(r.stock)} bars, ${saws.some(w=>w.name===bs.saw)&&$('#saws [aria-pressed=true]')?'saw '+bs.saw+', ':''}kerf ${fmtMM(r.kerf)}, start trim ${fmtMM(r.trim)}${r.drop?`, end drop ${fmtMM(r.drop)}`:''}`,`Waste ${(plan.waste*100).toFixed(1)}%`,mode==='order'?'Cut in order':'Best fit',''];
+    const lines=[...(document.body.classList.contains('simple')?[]:[matInfo().desc+(bs.mat.note?', '+bs.mat.note:'')]),`Cut list: ${plan.count} × ${fmtMM(r.stock)} bars, ${saws.some(w=>w.name===bs.saw)&&$('#saws [aria-pressed=true]')?'saw '+bs.saw+', ':''}blade ${fmtMM(r.kerf)}, start trim ${fmtMM(r.trim)}${r.drop?`, end drop ${fmtMM(r.drop)}`:''}`,`Waste ${(plan.waste*100).toFixed(1)}%`,mode==='order'?'Cut in order':'Best fit',''];
     plan.list.forEach((pat,i)=>lines.push(`Pattern ${i+1} × ${pat.n}: `+counts(pat).map(([g,k])=>`${g.tag} ${fmtMM(g.len)}×${k}`).join(', ')+` | offcut ${offTxt(pat)}`));
     copy(lines.join('\n'))};
   document.querySelectorAll('#b-pmode [data-pm]').forEach(b=>b.onclick=()=>{bs.pmode=b.dataset.pm;bSave();bRender()});
@@ -631,7 +636,7 @@ function oOpen(text){let j;try{j=JSON.parse(text)}catch(e){toast('That is not a 
   if(!j||j.app!=='CutCalc'||!Array.isArray(j.items)){toast('That is not a Cut Calc order file');return}
   order=j.items;oMeta={from:j.from||'',reply:true};oMetaSave();if(j.from){$('#o-to').value=j.from;store('cc.orderTo',j.from)}
   if(j.job!=null){$('#o-job').value=j.job;store('cc.orderJob',j.job)}store('cc.order',order);
-  location.hash='order';oRender();toast(`Opened order${j.job?' – '+j.job:''} (${order.length} line${order.length>1?'s':''})`)}
+  setSimple(false);location.hash='order';oRender();toast(`Opened order${j.job?' – '+j.job:''} (${order.length} line${order.length>1?'s':''})`)}
 $('#o-open').onclick=()=>$('#o-file').click();
 $('#o-file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(oOpen);e.target.value=''});
 $('#o-save').onclick=()=>{if(!order.length){toast('The list is empty');return}if(oBad())return;if(!oMeta.reply){order.forEach(o=>{o.orig={len:o.len,qty:o.qty}});store('cc.order',order)}
@@ -804,8 +809,13 @@ if(WOOD){$('#m-metal-l').textContent='Species';$('#m-metal').setAttribute('aria-
   $('#m-help').textContent='Pick from the size lists, or type your own size. Lumber sizes are actual sizes, named by their nominal size (2×4 = 1 1/2″ × 3 1/2″).';
   $('#stock-l').textContent='Board length';$('#nav-bars').textContent='Lumber';$('#m-note').placeholder='e.g. #2, select, KD, PT';$('#s-note').placeholder='e.g. cabinet grade, BC, prefinished';$('#thick').placeholder='or type, e.g. 3/4'}
 const TITLES={bars:WOOD?'Lumber cutting':'Bar cutting',sheets:'Parts per sheet',order:'Order list',convert:'mm ↔ inch'};
+function setSimple(on){document.body.classList.toggle('simple',on);try{localStorage.setItem('cc.simple',JSON.stringify(on))}catch(e){}
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.mode==='simple')===on))}
+setSimple((()=>{try{return JSON.parse(localStorage.getItem('cc.simple'))===true}catch(e){return false}})());
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{setSimple(b.dataset.mode==='simple');route()});
 function route(){
-  const h=location.hash.slice(1),v=TITLES[h]?h:(load('cc.tab','bars') in TITLES?load('cc.tab','bars'):'bars');
+  let h=location.hash.slice(1),v=TITLES[h]?h:(load('cc.tab','bars') in TITLES?load('cc.tab','bars'):'bars');
+  if(document.body.classList.contains('simple')&&(v==='sheets'||v==='order'))v='bars';
   document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
   document.querySelectorAll('nav a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   $('#title').textContent=TITLES[v];$('#units').style.visibility=v==='convert'?'hidden':'visible';if(v==='order')oRender();
