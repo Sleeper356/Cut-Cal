@@ -508,8 +508,8 @@ function oLine(o){
   if(o.kind==='sheet'){const kg=o.kgEach?o.kgEach*o.qty:null;
     return{size:`${lenTxt(o.len)} × ${lenTxt(o.wid)}`,tot:'',kg,txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${fmtMM(o.len)} × ${fmtMM(o.wid)} sheet${o.qty>1?'s':''}`}}
   const total=o.len*o.qty,kg=o.kgPerMM?o.kgPerMM*total:null;
-  return{size:`${lenTxt(o.len)} lengths`,tot:lenTxt(total)+' total',kg,
-    txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${lenTxt(o.len)} length${o.qty>1?'s':''} (${lenTxt(total)} total)`}
+  return{size:`${lenTxt(o.len)} length${o.qty>1?'s':''}`,tot:'',kg,
+    txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${lenTxt(o.len)} length${o.qty>1?'s':''}`}
 }
 function oRender(){
   const el=$('#o-list');oBadge();
