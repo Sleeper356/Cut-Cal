@@ -160,6 +160,7 @@ nav a[aria-current=page]{color:var(--acc2)}
     <button class="btn sm" id="install">Install</button>
     <button class="btn sm" id="upd" hidden title="Check for a newer version">Update</button>
     <button class="btn sm" id="newjob" title="Clear Bars and Sheets">New job</button>
+    <div class="seg" role="group" aria-label="Metal or wood" id="trade"><button data-trade="metal">Metal</button><button data-trade="wood">Wood</button></div>
     <div class="seg" role="group" aria-label="Units" id="units">
       <button id="u-in" aria-pressed="true">inch</button><button id="u-mm" aria-pressed="false">mm</button>
     </div>
@@ -173,20 +174,20 @@ nav a[aria-current=page]{color:var(--acc2)}
     <div class="inputs">
       <div class="card">
         <h2>Material</h2>
-        <label>Metal</label>
+        <label id="m-metal-l">Metal</label>
         <div class="shapes" id="m-metal" role="group" aria-label="Metal" style="margin-bottom:10px"></div>
         <label>Shape</label>
         <div class="shapes" id="m-shape" role="group" aria-label="Material shape"></div>
         <div class="dims" id="m-dims"></div>
         <label for="m-note">Grade or note</label><input type="text" id="m-note" autocomplete="off" placeholder="e.g. A500, HR, 1020, 4130">
         <p class="wt" id="m-wt"></p>
-        <p class="note">Pick from the size lists, or type your own size. Walls and sheet also take gauges like 11 ga.</p>
+        <p class="note" id="m-help">Pick from the size lists, or type your own size. Walls and sheet also take gauges like 11 ga.</p>
       </div>
       <div class="card">
         <h2>Stock length</h2>
         <div class="chips" id="b-chips"></div>
         <div class="row3">
-          <div><label for="stock">Bar length</label><input type="text" id="stock" inputmode="decimal" autocomplete="off"></div>
+          <div><label for="stock" id="stock-l">Bar length</label><input type="text" id="stock" inputmode="decimal" autocomplete="off"></div>
           <div><label for="kerf">Saw kerf</label><input type="text" id="kerf" inputmode="decimal" autocomplete="off"></div>
           <div><label for="trim">Start trim</label><input type="text" id="trim" inputmode="decimal" autocomplete="off"></div>
         </div>
@@ -226,7 +227,7 @@ nav a[aria-current=page]{color:var(--acc2)}
         </div>
         <div class="row2">
           <div><label for="thick">Thickness</label><span id="thick-sel"></span><input type="text" id="thick" inputmode="decimal" autocomplete="off" placeholder="or type, e.g. 11 ga"></div>
-          <div style="grid-column:1/-1"><label>Metal</label><div class="shapes" id="s-metal" role="group" aria-label="Metal"></div></div>
+          <div style="grid-column:1/-1"><label id="s-metal-l">Metal</label><div class="shapes" id="s-metal" role="group" aria-label="Metal"></div></div>
           <div><label for="s-note">Grade or note</label><input type="text" id="s-note" autocomplete="off" placeholder="e.g. A36 HR, 304 SS"></div>
         </div>
         <div class="row2">
@@ -307,7 +308,7 @@ nav a[aria-current=page]{color:var(--acc2)}
 </main>
 
 <nav aria-label="Tools">
-  <a href="#bars" data-v="bars"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="9" width="20" height="6" rx="1"/><path d="M9 9v6M15 9v6"/></svg>Bars</a>
+  <a href="#bars" data-v="bars"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="9" width="20" height="6" rx="1"/><path d="M9 9v6M15 9v6"/></svg><span id="nav-bars">Bars</span></a>
   <a href="#sheets" data-v="sheets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 12h18M12 4v16"/></svg>Sheets</a>
   <a href="#order" data-v="order"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4h8v3H8zM6 6H5v15h14V6h-1M8 12h8M8 16h5"/></svg>Order list <span class="badge" id="o-badge"></span></a>
   <a href="#convert" data-v="convert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>mm ↔ inch</a>
@@ -323,8 +324,11 @@ const $=s=>document.querySelector(s);
 const {parse,parseInches,parseMm,toFraction,optimizeBars,nest}=CutCore;
 const IN=25.4;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
-const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+// Metal / Wood switch (Manuel): wood keeps its own job, lengths, sheet sizes and saws under keys ending in .w
+const WOOD=(()=>{try{return JSON.parse(localStorage.getItem('cc.trade'))==='wood'}catch(e){return false}})();
+const TK=new Set(['cc.bars3','cc.myBars2','cc.mySheets','cc.saws','cc.sheet3']),KEY=k=>WOOD&&TK.has(k)?k+'.w':k;
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(KEY(k)));return v??d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(KEY(k),JSON.stringify(v))}catch(e){}};
 let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1600)}
 function copy(t,ok='Copied'){try{navigator.clipboard.writeText(t).then(()=>toast(ok),()=>toast('Copy was blocked'))}catch(e){toast('Copy was blocked')}}
 let unit=load('cc.unit2','in')==='mm'?'mm':'in'; // inch is the default
@@ -338,11 +342,11 @@ const fmtMM=mm=>unit==='in'?inTxt(mm)+'″':(+mm.toFixed(1))+' mm';
 
 /* ================= BARS ================= */
 // Bar values are kept in mm so the unit switch never drifts.
-const B_EMPTY=()=>({stock:'',kerf:'',trim:'',drop:'',parts:[{tag:'A',len:'',qty:''}],mat:{shape:'sqtube',a:'',b:'',t:'',note:''}});
+const B_EMPTY=()=>({stock:'',kerf:'',trim:'',drop:'',parts:[{tag:'A',len:'',qty:''}],mat:{shape:WOOD?'lumber':'sqtube',a:'',b:'',t:'',note:''}});
 let bs=load('cc.bars3',null)||B_EMPTY(); // every box starts empty
 let bText={}; // what the user typed, per field, in the current unit
 $('#sample').hidden=true;
-const STD_BARS=[12,20,24,40].map(ft=>ft*12*IN); // standard stock lengths, always shown
+const STD_BARS=(WOOD?[8,10,12,14,16]:[12,20,24,40]).map(ft=>ft*12*IN); // standard stock lengths, always shown
 let myBars=load('cc.myBars2',[]).filter(mm=>!STD_BARS.some(v=>Math.abs(v-mm)<.01));
 const bSave=()=>{store('cc.bars3',bs)};
 
@@ -410,7 +414,7 @@ function bRender(){
   const L=v=>unit==='in'?+(v/IN).toFixed(2):Math.round(v);
   o.innerHTML=`
   <div class="stats">
-    <div class="stat"><b>${plan.count}</b><span>bars of ${esc(fmtMM(r.stock))}</span></div>
+    <div class="stat"><b>${plan.count}</b><span>${WOOD?'boards':'bars'} of ${esc(fmtMM(r.stock))}</span></div>
     <div class="stat"><b>${(plan.waste*100).toFixed(1)}%</b><span>waste incl. kerf</span></div>
     <div class="stat"><b>${r.cuts}</b><span>parts to cut</span></div>
     <div class="stat"><b>${L(plan.total)}</b><span>${u()} of stock</span></div>
@@ -418,7 +422,7 @@ function bRender(){
   <p class="wt" style="margin:-6px 0 14px">${(()=>{const m=matInfo();if(tubeBad())return '<span class="err">Check the material: the wall is too thick for this size.</span>';return esc(m.desc+(bs.mat.note?', '+bs.mat.note:''))+(m.kgPerMM?` · ≈ ${esc(wtTxt(m.kgPerMM*plan.total))} of stock`:'')})()}</p>
   <h2>Cutting plan</h2>
   ${pickHTML}
-  ${plan.list.map((pat,i)=>`<div class="pat"><h3><span>Pattern ${i+1}</span><span class="num">× ${pat.n} bar${pat.n>1?'s':''}</span></h3>${barHTML(pat)}
+  ${plan.list.map((pat,i)=>`<div class="pat"><h3><span>Pattern ${i+1}</span><span class="num">× ${pat.n} ${WOOD?'board':'bar'}${pat.n>1?'s':''}</span></h3>${barHTML(pat)}
     <ul class="cuts">${counts(pat).map(([g,k])=>`<li><b>${esc(g.tag)}</b> ${esc(fmtMM(g.len))} × ${k}</li>`).join('')}<li>Offcut <b>${esc(offTxt(pat))}</b></li></ul></div>`).join('')}
   <div class="acts" style="margin-top:14px"><button class="btn pri" id="b-add">Add to order list</button><button class="btn" id="b-copy">Copy cut list</button><button class="btn" id="b-print">Print</button></div>
   <p class="note">${mode==='order'?'Cut in order starts a new bar when the next part does not fit.':'Best fit: best-fill search per bar, checked against first-fit decreasing.'} Offcut is what is left after the last cut.</p>`;
@@ -464,6 +468,12 @@ const STD={in:{
   domWall:[[1,''],[1.5,''],[2,''],[2.5,''],[3,''],[3.5,''],[4,''],[5,''],[6,''],[8,''],[10,'']],
   sheet:[[0.5,''],[0.8,''],[1,''],[1.2,''],[1.5,''],[2,''],[2.5,''],[3,''],[4,''],[5,''],[6,''],[8,''],[10,''],[12,''],[15,''],[20,''],[25,'']],
  }};
+if(WOOD){Object.assign(STD.in,{lumT:[[.75,'1x'],[1.5,'2x'],[3.5,'4x'],[5.5,'6x']],lumW:[[1.5,'2'],[2.5,'3'],[3.5,'4'],[5.5,'6'],[7.25,'8'],[9.25,'10'],[11.25,'12']],
+  boardT:[[.25,''],[.375,''],[.5,''],[.625,''],[.75,''],[1,'4/4'],[1.25,'5/4'],[1.5,'6/4'],[2,'8/4']],boardW:[1.5,2.5,3.5,4.5,5.5,7.25,9.25,11.25],
+  woodSq:[.75,1,1.5,1.75,2.5,3.5,5.5],dowel:[.125,.1875,.25,.3125,.375,.5,.625,.75,.875,1,1.25,1.5],
+  sheet:[[.125,''],[.25,''],[.375,''],[.5,''],[.625,''],[.75,''],[1,''],[1.125,'']]});
+ Object.assign(STD.mm,{lumT:[19,38,44,47,63,75,89,140],lumW:[38,63,75,89,100,140,184,235,285],boardT:[6,9,12,15,18,20,25,32,38,50],boardW:[45,70,95,120,145,170,195,220],
+  woodSq:[20,25,35,45,70,95],dowel:[3,4,5,6,8,10,12,15,18,20,25,30,35],sheet:[[3,''],[4,''],[6,''],[9,''],[12,''],[15,''],[18,''],[19,''],[21,''],[25,'']]})}
 const GAUGE={sheet:{24:.0239,22:.0299,20:.0359,18:.0478,16:.0598,14:.0747,12:.1046,11:.1196,10:.1345,8:.1644,7:.1793},
              tube:{20:.035,18:.049,16:.065,14:.083,13:.095,12:.109,11:.120,10:.134}};
 // "11 ga", "11ga", "11 gauge" -> mm, else normal length
@@ -481,12 +491,17 @@ document.addEventListener('change',e=>{const sel=e.target.closest&&e.target.clos
   const inp=$('#'+sel.dataset.for);inp.value=sel.value;inp.dispatchEvent(new Event('input',{bubbles:true}))});
 
 /* ================= MATERIAL ================= */
-const KG_MM3=7.85e-6; // steel density
+const KG_MM3=WOOD?4.0e-7:7.85e-6; // steel density (pine for wood)
 // Metals (Manuel asked for steel, aluminum, stainless and the rest). Densities in kg/mm3, typical values.
 const METALS=[['steel','Steel',7.85e-6],['stainless','Stainless',7.93e-6],['aluminum','Aluminum',2.70e-6],['brass','Brass',8.50e-6],['copper','Copper',8.96e-6],['bronze','Bronze',8.80e-6],['titanium','Titanium',4.51e-6]];
-const metalOf=id=>METALS.find(m=>m[0]===id);
-const metalHTML=cur=>METALS.map(([id,n])=>`<button data-metal="${id}" aria-pressed="${id===cur}">${n}</button>`).join('');
-const withMetal=(id,name)=>{const m=metalOf(id);return m?m[1]+' '+name.charAt(0).toLowerCase()+name.slice(1):name};
+// Wood densities from lb/ft3 (typical, dry): x 16.0185e-9 = kg/mm3
+const LB=v=>v*16.0185e-9;
+const SPECIES=[['pine','Pine',LB(25)],['spf','SPF',LB(26)],['dfir','Douglas fir',LB(33)],['syp','Southern yellow pine',LB(36)],['cedar','Cedar',LB(23)],['poplar','Poplar',LB(29)],['redoak','Red oak',LB(44)],['whiteoak','White oak',LB(47)],['maple','Hard maple',LB(44)],['walnut','Walnut',LB(38)],['cherry','Cherry',LB(35)]];
+const SHEETGOODS=[['ply','Plywood',LB(34)],['baltic','Baltic birch',LB(42)],['mdf','MDF',LB(47)],['osb','OSB',LB(40)],['particle','Particle board',LB(45)],['melamine','Melamine',LB(45)],['hardboard','Hardboard',LB(55)]];
+const BAR_MATS=WOOD?SPECIES:METALS,SHEET_MATS=WOOD?SHEETGOODS:METALS;
+const metalOf=(id,L=BAR_MATS)=>L.find(m=>m[0]===id);
+const metalHTML=(cur,L=BAR_MATS)=>L.map(([id,n])=>`<button data-metal="${id}" aria-pressed="${id===cur}">${n}</button>`).join('');
+const withMetal=(id,name,L=BAR_MATS)=>{const m=metalOf(id,L);return m?m[1]+' '+name.charAt(0).toLowerCase()+name.slice(1):name};
 const SHAPES=[
  {id:'sqtube',name:'Square tube',dims:[['a','Size','sqtube'],['t','Wall','wall']],area:d=>d.a*d.a-Math.max(0,d.a-2*d.t)**2,desc:d=>`${f(d.a)} × ${f(d.a)} × ${fw(d.t)} wall`},
  {id:'rectube',name:'Rect tube',dims:[['a','Height','rect'],['b','Width','rect'],['t','Wall','wall']],area:d=>d.a*d.b-Math.max(0,d.a-2*d.t)*Math.max(0,d.b-2*d.t),desc:d=>`${f(d.a)} × ${f(d.b)} × ${fw(d.t)} wall`},
@@ -498,6 +513,16 @@ const SHAPES=[
  {id:'angle',name:'Angle',dims:[['a','Leg 1','angle'],['b','Leg 2','angle'],['t','Thickness','angleT']],area:d=>d.t*(d.a+d.b-d.t),desc:d=>`${f(d.a)} × ${f(d.b)} × ${f(d.t)}`},
 ];
 const f=mm=>fmtMM(mm);
+// Wood: nominal lumber names when the actual size matches (2x4 = 1 1/2 x 3 1/2)
+const NOM_T=[[.75,1],[1.5,2],[3.5,4],[5.5,6]],NOM_W=[[1.5,2],[2.5,3],[3.5,4],[5.5,6],[7.25,8],[9.25,10],[11.25,12]];
+const nomOf=(mm,L)=>{const h=L.find(([a])=>Math.abs(a*IN-mm)<.5);return h?h[1]:null};
+const WOOD_SHAPES=[
+ {id:'lumber',name:'Dimensional lumber',dims:[['t','Thickness','lumT'],['a','Width','lumW']],area:d=>d.a*d.t,desc:d=>{const a=nomOf(d.t,NOM_T),b=nomOf(d.a,NOM_W);return(a&&b?`${a}×${b} (${f(d.t)} × ${f(d.a)})`:`${f(d.t)} × ${f(d.a)}`)}},
+ {id:'board',name:'Board',dims:[['t','Thickness','boardT'],['a','Width','boardW']],area:d=>d.a*d.t,desc:d=>`${f(d.t)} × ${f(d.a)}`},
+ {id:'wsq',name:'Square stock',dims:[['a','Size','woodSq']],area:d=>d.a*d.a,desc:d=>`${f(d.a)} × ${f(d.a)}`},
+ {id:'dowel',name:'Dowel',dims:[['a','Diameter','dowel']],area:d=>Math.PI/4*d.a**2,desc:d=>`${f(d.a)} dia.`},
+];
+if(WOOD)SHAPES.splice(0,SHAPES.length,...WOOD_SHAPES);
 const fw=mm=>{if(unit!=='in')return fmtMM(mm);const i=mm/IN,g=Object.entries(GAUGE.tube).find(([,v])=>Math.abs(v-i)<.0005);
   const t=Math.abs(i*16-Math.round(i*16))<.002?inTxt(mm):i.toFixed(3).replace(/^0/,'0');return t+'″'+(g?` (${g[0]} ga)`:'')};
 if(!bs.mat)bs.mat=B_EMPTY().mat;
@@ -520,7 +545,7 @@ function mDraw(){
 function mWt(){const m=matInfo(),d=bs.mat,sh=shapeOf();
   if(d.last==='i'&&d.i>0&&d.a>0&&d.i>=d.a){$('#m-wt').innerHTML='<span class="err">The ID must be smaller than the OD.</span>';return}
   if(tubeBad()){$('#m-wt').innerHTML='<span class="err">The wall is too thick for this size. Check the wall or ID.</span>';return}
-  $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
+  $('#m-wt').textContent=m.kgPerMM?`${m.desc} ≈ ${perTxt(m.kgPerMM)}${m.metal?'':WOOD?' (as pine, pick a species)':' (as steel, pick a metal)'}`:'Enter the size to see weight per '+(unit==='in'?'foot':'metre')+'.'}
 $('#m-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;bs.mat.metal=bs.mat.metal===b.dataset.metal?'':b.dataset.metal;bSave();mDraw();bRender()});
 $('#m-shape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(bs.mat.shape!==b.dataset.s)bs.mat.note='';bs.mat.shape=b.dataset.s;bSave();mDraw();bRender()});
 $('#m-dims').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const v=k==='t'?readWall(e.target.value):readMM(e.target.value);bs.mat[k]=v>0?v:'';
@@ -622,8 +647,8 @@ let oClearArm=0;$('#o-clear').onclick=e=>{if(!order.length)return;if(Date.now()-
 /* ================= SHEETS ================= */
 const S_DEF={sheetL:'',sheetW:'',margin:'',partL:'',partW:'',qty:'',gap:'',thick:'',note:'',metal:'',rotate:true};
 let ss={...S_DEF,...load('cc.sheet3',{})};
-const S_STD=[[2000,1000],[2500,1250],[3000,1500],[4000,2000]];
-const S_STD_IN=[[96,48],[120,48],[120,60],[144,48],[144,60]].map(([l,w])=>[l*IN,w*IN]);
+const S_STD=WOOD?[[2440,1220],[2500,1250],[3050,1220],[1525,1525]]:[[2000,1000],[2500,1250],[3000,1500],[4000,2000]];
+const S_STD_IN=(WOOD?[[96,48],[120,48],[97,49],[60,60]]:[[96,48],[120,48],[120,60],[144,48],[144,60]]).map(([l,w])=>[l*IN,w*IN]);
 let mySheets=load('cc.mySheets',[]);
 const sLen=['sheetL','sheetW','margin','partL','partW','gap','thick'];
 function sChips(){
@@ -631,7 +656,7 @@ function sChips(){
   $('#s-chips').innerHTML=mySheets.map(([l,w],i)=>`<span class="chip mine"><button data-m="${i}">${f(l)} × ${f(w)}</button><button class="del" data-del="${i}" aria-label="Remove ${f(l)} by ${f(w)}">×</button></span>`).join('')
    +std.map(([l,w],i)=>`<span class="chip"><button data-s="${i}">${f(l)} × ${f(w)}</button></span>`).join('');
 }
-function sFill(){$('#thick-sel').innerHTML=selHTML('sheet',ss.thick,'thick');sLen.forEach(k=>$('#'+k).value=showMM(ss[k]));$('#qty').value=ss.qty;$('#s-note').value=ss.note||'';$('#s-metal').innerHTML=metalHTML(ss.metal);$('#qty').value=ss.qty;$('#rotate').checked=ss.rotate;sChips()}
+function sFill(){$('#thick-sel').innerHTML=selHTML('sheet',ss.thick,'thick');sLen.forEach(k=>$('#'+k).value=showMM(ss[k]));$('#qty').value=ss.qty;$('#s-note').value=ss.note||'';$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS);$('#qty').value=ss.qty;$('#rotate').checked=ss.rotate;sChips()}
 $('#s-chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.del!==undefined){mySheets.splice(+d.del,1);store('cc.mySheets',mySheets);sChips();return}
   const [l,w]=d.m!==undefined?mySheets[+d.m]:(unit==='in'?S_STD_IN:S_STD)[+d.s];
@@ -691,11 +716,11 @@ $('#s-note').addEventListener('input',e=>{ss.note=e.target.value;store('cc.sheet
 $('#s-add').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to add yet');return}
   if(!r.sheets){toast('Enter the quantity needed first');return}
   const t=ss.thick>0?ss.thick:0;
-  const mt=metalOf(ss.metal);
-  oAdd({kind:'sheet',desc:withMetal(ss.metal,'Sheet')+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*(mt?mt[2]:KG_MM3):null})};
-$('#s-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.metal=ss.metal===b.dataset.metal?'':b.dataset.metal;store('cc.sheet3',ss);$('#s-metal').innerHTML=metalHTML(ss.metal)});
+  const mt=metalOf(ss.metal,SHEET_MATS);
+  oAdd({kind:'sheet',desc:withMetal(ss.metal,'Sheet',SHEET_MATS)+(t?' '+fmtMM(t)+' thick':''),note:ss.note||'',len:ss.sheetL,wid:ss.sheetW,qty:r.sheets,kgEach:t?ss.sheetL*ss.sheetW*t*(mt?mt[2]:KG_MM3):null})};
+$('#s-metal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.metal=ss.metal===b.dataset.metal?'':b.dataset.metal;store('cc.sheet3',ss);$('#s-metal').innerHTML=metalHTML(ss.metal,SHEET_MATS)});
 $('#s-copy').onclick=()=>{const r=sLast;if(!r.count){toast('Nothing to copy yet');return}
-  copy([`${withMetal(ss.metal,'Sheet')} ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,
+  copy([`${withMetal(ss.metal,'Sheet',SHEET_MATS)} ${fmtMM(ss.sheetL)} × ${fmtMM(ss.sheetW)}, margin ${fmtMM(ss.margin)}, gap ${fmtMM(ss.gap)}`,
    `Part ${fmtMM(ss.partL)} × ${fmtMM(ss.partW)}${ss.rotate?'':' (no rotation)'}`,
    `${r.count} parts per sheet, usage ${(r.usagePerSheet*100).toFixed(1)}%`,
    r.sheets?`${ss.qty} parts need ${r.sheets} sheet${r.sheets>1?'s':''}, ${r.spare} spare`:''].filter(Boolean).join('\n'))};
@@ -753,7 +778,12 @@ let njArm=0;$('#newjob').onclick=e=>{if(Date.now()-njArm>3000){njArm=Date.now();
 function setUnit(nu){if(nu===unit)return;unit=nu;store('cc.unit2',unit);paintUnit();bFill();bChips();mDraw();bRender();sFill();sCalc();oRender()}
 function paintUnit(){$('#u-mm').setAttribute('aria-pressed',unit==='mm');$('#u-in').setAttribute('aria-pressed',unit==='in')}
 $('#u-mm').onclick=()=>setUnit('mm');$('#u-in').onclick=()=>setUnit('in');
-const TITLES={bars:'Bar cutting',sheets:'Parts per sheet',order:'Order list',convert:'mm ↔ inch'};
+document.querySelectorAll('#trade button').forEach(b=>{b.setAttribute('aria-pressed',(b.dataset.trade==='wood')===WOOD);
+  b.onclick=()=>{if((b.dataset.trade==='wood')===WOOD)return;try{localStorage.setItem('cc.trade',JSON.stringify(b.dataset.trade))}catch(e){}location.reload()}});
+if(WOOD){$('#m-metal-l').textContent='Species';$('#m-metal').setAttribute('aria-label','Species');$('#s-metal-l').textContent='Material';$('#s-metal').setAttribute('aria-label','Material');
+  $('#m-help').textContent='Pick from the size lists, or type your own size. Lumber sizes are actual sizes, named by their nominal size (2×4 = 1 1/2″ × 3 1/2″).';
+  $('#stock-l').textContent='Board length';$('#nav-bars').textContent='Lumber';$('#m-note').placeholder='e.g. #2, select, KD, PT';$('#s-note').placeholder='e.g. cabinet grade, BC, prefinished';$('#thick').placeholder='or type, e.g. 3/4'}
+const TITLES={bars:WOOD?'Lumber cutting':'Bar cutting',sheets:'Parts per sheet',order:'Order list',convert:'mm ↔ inch'};
 function route(){
   const h=location.hash.slice(1),v=TITLES[h]?h:(load('cc.tab','bars') in TITLES?load('cc.tab','bars'):'bars');
   document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
