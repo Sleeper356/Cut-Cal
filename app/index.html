@@ -124,7 +124,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .ord .d span{font-size:14px;color:var(--mute)}
 .ord tfoot td{font-weight:600;border-bottom:0}
 .olist{max-width:900px}
-@media(max-width:600px){.ord th:nth-child(4),.ord td:nth-child(4){display:none}}
+
 /* shell */
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav a{flex:1;text-align:center;padding:8px 4px;min-height:60px;color:var(--mute);text-decoration:none;font-weight:600;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
@@ -504,24 +504,23 @@ function oAdd(it){
 function oBadge(){$('#o-badge').textContent=order.length||''}
 function oLine(o){
   if(o.kind==='sheet'){const kg=o.kgEach?o.kgEach*o.qty:null;
-    return{size:`${lenTxt(o.len)} × ${lenTxt(o.wid)}`,tot:'',kg,txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${fmtMM(o.len)} × ${fmtMM(o.wid)} sheet${o.qty>1?'s':''}${kg?` (≈ ${wtTxt(kg)})`:''}`}}
+    return{size:`${lenTxt(o.len)} × ${lenTxt(o.wid)}`,tot:'',kg,txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${fmtMM(o.len)} × ${fmtMM(o.wid)} sheet${o.qty>1?'s':''}`}}
   const total=o.len*o.qty,kg=o.kgPerMM?o.kgPerMM*total:null;
   return{size:`${lenTxt(o.len)} lengths`,tot:lenTxt(total)+' total',kg,
-    txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${lenTxt(o.len)} length${o.qty>1?'s':''} (${lenTxt(total)} total${kg?`, ≈ ${wtTxt(kg)}`:''})`}
+    txt:`QTY ${o.qty} – ${o.desc}${o.note?', '+o.note:''} – ${lenTxt(o.len)} length${o.qty>1?'s':''} (${lenTxt(total)} total)`}
 }
 function oRender(){
   const el=$('#o-list');oBadge();
   if(!order.length){el.innerHTML='<p class="empty">No material yet. Work out a job on Bars or Sheets and tap "Add to order list".</p>';return}
   let tk=0,anyKg=false;
-  el.innerHTML=`<table class="ord"><thead><tr><th>QTY</th><th>Material</th><th>Length / size</th><th>Weight</th><th></th></tr></thead><tbody>${order.map((o,i)=>{const L=oLine(o);if(L.kg){tk+=L.kg;anyKg=true}
-    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}</td><td>${esc(L.size)}${L.tot?`<br><span class="note">${esc(L.tot)}</span>`:''}</td><td>${L.kg?'≈ '+esc(wtTxt(L.kg)):'–'}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
-    ${anyKg?`<tfoot><tr><td></td><td>Total weight (steel estimate)</td><td></td><td>≈ ${esc(wtTxt(tk))}</td><td></td></tr></tfoot>`:''}</table>`;
+  el.innerHTML=`<table class="ord"><thead><tr><th>QTY</th><th>Material</th><th>Length / size</th><th></th></tr></thead><tbody>${order.map((o,i)=>{const L=oLine(o);if(L.kg){tk+=L.kg;anyKg=true}
+    return`<tr><td><input type="text" class="q" data-q="${i}" inputmode="numeric" value="${o.qty}" aria-label="Quantity"></td><td class="d"><b>${esc(o.desc)}</b>${o.note?`<span>${esc(o.note)}</span>`:''}</td><td>${esc(L.size)}${L.tot?`<br><span class="note">${esc(L.tot)}</span>`:''}</td><td><button class="x" data-rm="${i}" aria-label="Remove line">×</button></td></tr>`}).join('')}</tbody>
+    </table>`;
 }
 function oText(){
   const job=$('#o-job').value.trim(),d=new Date();
   const L=[`Material order${job?' – '+job:''}`,`Date: ${d.toLocaleDateString()}`,''];
   let tk=0;order.forEach((o,i)=>{const x=oLine(o);if(x.kg)tk+=x.kg;L.push(x.txt)});
-  if(tk)L.push('',`Estimated total weight: ${wtTxt(tk)}`);
   return L.join('\n');
 }
 $('#o-list').addEventListener('input',e=>{const i=e.target.dataset.q;if(i===undefined)return;const q=Math.round(parse(e.target.value));if(q>0){order[i].qty=q;store('cc.order',order)}});
