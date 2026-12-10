@@ -2,7 +2,7 @@ Unicode true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 Name "Cut Calc"
-OutFile "dist/Cut Calc Setup 1.4.0.exe"
+OutFile "dist/Cut Calc Setup 1.4.1.exe"
 InstallDir "$LOCALAPPDATA\Programs\Cut Calc"
 InstallDirRegKey HKCU "Software\CutCalc" "InstallDir"
 RequestExecutionLevel user
@@ -17,11 +17,11 @@ RequestExecutionLevel user
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "1.4.0.0"
+VIProductVersion "1.4.1.0"
 VIAddVersionKey "ProductName" "Cut Calc"
 VIAddVersionKey "FileDescription" "Cut Calc Setup"
-VIAddVersionKey "FileVersion" "1.4.0"
-VIAddVersionKey "ProductVersion" "1.4.0"
+VIAddVersionKey "FileVersion" "1.4.1"
+VIAddVersionKey "ProductVersion" "1.4.1"
 VIAddVersionKey "LegalCopyright" ""
 Section "Install"
   SetOutPath "$INSTDIR"
@@ -32,7 +32,7 @@ Section "Install"
   WriteRegStr HKCU "Software\CutCalc" "InstallDir" "$INSTDIR"
   !define UK "Software\Microsoft\Windows\CurrentVersion\Uninstall\CutCalc"
   WriteRegStr HKCU "${UK}" "DisplayName" "Cut Calc"
-  WriteRegStr HKCU "${UK}" "DisplayVersion" "1.4.0"
+  WriteRegStr HKCU "${UK}" "DisplayVersion" "1.4.1"
   WriteRegStr HKCU "${UK}" "Publisher" "Cut Calc"
   WriteRegStr HKCU "${UK}" "DisplayIcon" "$INSTDIR\Cut Calc.exe"
   WriteRegStr HKCU "${UK}" "UninstallString" '"$INSTDIR\Uninstall Cut Calc.exe"'
