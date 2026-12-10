@@ -1,3 +1,4 @@
+const crypto=require('crypto');
 const {app,BrowserWindow,Menu,shell,ipcMain,dialog}=require('electron');
 const path=require('path'),fs=require('fs'),os=require('os');
 let win=null,pendingFile=null;
@@ -70,6 +71,28 @@ ipcMain.handle('update-install',async(ev)=>{
   return{ok:true,msg:`Installing version ${v}…`};
 });
 ipcMain.handle('app-version',()=>app.getVersion());
+// ---- License keys (Full version) ----
+// 1) CutPilot keys "CP1.<payload>.<signature>", signed with an Ed25519 key that is not in this repository; checked offline.
+// 2) Payment-provider keys (Lemon Squeezy) once license.json has "lsStoreId": activated online, then remembered.
+const LIC_PUB=crypto.createPublicKey('-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+dClfPMMBIA55l7kbGPRV/VwrCdmqslG1l1FjCxS2f8=\n-----END PUBLIC KEY-----\n');
+const LIC_CFG=(()=>{try{return JSON.parse(fs.readFileSync(path.join(__dirname,'license.json'),'utf8'))}catch(e){return{}}})();
+function verifyCP(key){const m=/^CP1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(key).trim());if(!m)return null;
+  try{if(!crypto.verify(null,Buffer.from(m[1]),LIC_PUB,Buffer.from(m[2],'base64url')))return{ok:false,msg:'That key is not valid.'};
+    const p=JSON.parse(Buffer.from(m[1],'base64url').toString('utf8'));
+    if(p.x&&p.x*1000<Date.now())return{ok:false,msg:'That key has expired.'};
+    return{ok:true,name:p.n||'',kind:p.k||'full',exp:p.x||0,src:'cp'}}catch(e){return{ok:false,msg:'That key is not valid.'}}}
+async function activateLS(key){
+  if(!LIC_CFG.lsStoreId)return{ok:false,msg:'That key is not valid.'};
+  try{const r=await fetch('https://api.lemonsqueezy.com/v1/licenses/activate',{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({license_key:String(key).trim(),instance_name:os.hostname()})});
+    const j=await r.json();
+    if(!j.activated)return{ok:false,msg:j.error||'That key could not be activated.'};
+    if(String(j.meta&&j.meta.store_id)!==String(LIC_CFG.lsStoreId))return{ok:false,msg:'That key is for a different product.'};
+    return{ok:true,name:(j.meta&&j.meta.customer_name)||'',kind:'full',exp:0,src:'ls',instance:j.instance&&j.instance.id}}
+  catch(e){return{ok:false,msg:'Could not reach the license server. Check the internet connection.'}}}
+ipcMain.handle('lic-verify',async(_e,key,recheck)=>{const c=verifyCP(key);if(c)return c;
+  if(recheck)return{ok:true,src:'ls'}; // provider keys were checked when activated
+  return activateLS(key)});
 // The Outlook user's own email address, so a buyer's reply can come back to them
 ipcMain.handle('outlook-me',async()=>{
   const ps="$ErrorActionPreference='Stop';$o=New-Object -ComObject Outlook.Application;$u=$o.Session.CurrentUser.AddressEntry;$x=$null;try{$x=$u.GetExchangeUser()}catch{};if($x -and $x.PrimarySmtpAddress){$x.PrimarySmtpAddress}else{$o.Session.Accounts.Item(1).SmtpAddress}";
