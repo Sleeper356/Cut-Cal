@@ -329,17 +329,19 @@ const B_EMPTY=()=>({stock:'',kerf:'',trim:'',parts:[{tag:'A',len:'',qty:''}],mat
 let bs=load('cc.bars3',null)||B_EMPTY(); // every box starts empty
 let bText={}; // what the user typed, per field, in the current unit
 $('#sample').hidden=true;
-let myBars=load('cc.myBars2',[240*IN,288*IN]); // 20 ft and 24 ft
+const STD_BARS=[12,20,24,40].map(ft=>ft*12*IN); // standard stock lengths, always shown
+let myBars=load('cc.myBars2',[]).filter(mm=>!STD_BARS.some(v=>Math.abs(v-mm)<.01));
 const bSave=()=>{store('cc.bars3',bs)};
 
 function bChips(){
-  $('#b-chips').innerHTML=myBars.map((mm,i)=>`<span class="chip mine"><button data-set="${i}">${esc(fmtMM(mm))}</button><button class="del" data-del="${i}" aria-label="Remove ${esc(fmtMM(mm))}">×</button></span>`).join('');
+  const lab=mm=>unit==='in'?`${Math.round(mm/IN/12*100)/100} ft`:fmtMM(mm);
+  $('#b-chips').innerHTML=STD_BARS.map((mm,i)=>`<span class="chip"><button data-std="${i}" title="${esc(fmtMM(mm))}">${esc(lab(mm))}</button></span>`).join('')+myBars.map((mm,i)=>`<span class="chip mine"><button data-set="${i}">${esc(fmtMM(mm))}</button><button class="del" data-del="${i}" aria-label="Remove ${esc(fmtMM(mm))}">×</button></span>`).join('');
 }
 $('#b-chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.del!==undefined){myBars.splice(+b.dataset.del,1);store('cc.myBars2',myBars);bChips();return}
-  bs.stock=myBars[+b.dataset.set];$('#stock').value=showMM(bs.stock);bChanged()});
+  bs.stock=b.dataset.std!==undefined?STD_BARS[+b.dataset.std]:myBars[+b.dataset.set];$('#stock').value=showMM(bs.stock);bChanged()});
 $('#b-save').onclick=()=>{const mm=readMM($('#stock').value);if(!(mm>0)){toast('Enter a bar length first');return}
-  if(!myBars.some(v=>Math.abs(v-mm)<.01)){myBars.push(mm);myBars.sort((a,b)=>a-b);store('cc.myBars2',myBars);bChips()}toast('Saved '+fmtMM(mm))};
+  if(!myBars.some(v=>Math.abs(v-mm)<.01)&&!STD_BARS.some(v=>Math.abs(v-mm)<.01)){myBars.push(mm);myBars.sort((a,b)=>a-b);store('cc.myBars2',myBars);bChips()}toast('Saved '+fmtMM(mm))};
 
 function bDrawParts(){
   $('#parts').innerHTML=bs.parts.map((p,i)=>`<div class="part">
