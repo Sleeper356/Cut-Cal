@@ -72,24 +72,32 @@ function optimizeBars(o,fmt=v=>String(v)){
     const len=I(+p.len),qty=Math.round(parse(p.qty)),tag=p.tag||String.fromCharCode(65+i);
     if(!(len>0)||!(qty>0)){errs.push(`Part ${tag}: check length and quantity.`);return}
     if(stock>0&&len>fit)errs.push(`Part ${tag} (${fmt(len/S)}) is longer than the usable bar (${fmt(Math.max(0,fit)/S)}).`);
-    else groups.push({tag,len,qty,w:len+kerf});
+    else groups.push({tag,len,qty,w:len+kerf,ord:groups.length});
   });
   if(errs.length||!groups.length)return{errs,groups:[]};
   groups.sort((a,b)=>b.w-a.w);
   const C=drop>0?usable:usable+kerf; // no drop: last part may end at the bar end with no cut after it; with a drop, every part needs its cut
+  let bars;
+  if(o.inOrder){ // cut the parts in the order entered: A first, then B..., start a new bar when the next part doesn't fit
+    bars=[];let cur=null,room=0;
+    [...groups].sort((x,y)=>x.ord-y.ord).forEach(g=>{const gi=groups.indexOf(g);for(let q=0;q<g.qty;q++){
+      if(!cur||g.w>room){cur=groups.map(()=>0);bars.push(cur);room=C}cur[gi]++;room-=g.w}});
+  }else{
   const a=planBestFill(groups,C),b=planFFD(groups,C);
   const score=bars=>{const off=bars.map(p=>C-p.reduce((s,k,i)=>s+k*groups[i].w,0));return[bars.length,-off.reduce((s,o)=>s+o*o,0)]};
   const sa=score(a),sb=score(b);
-  const bars=(sb[0]<sa[0]||(sb[0]===sa[0]&&sb[1]<sa[1]))?b:a;
+  bars=(sb[0]<sa[0]||(sb[0]===sa[0]&&sb[1]<sa[1]))?b:a;}
   const pats=new Map();
   bars.forEach(p=>{const k=p.join(',');pats.has(k)?pats.get(k).n++:pats.set(k,{p,n:1})});
   const mm=v=>v/S;
   const G=groups.map(g=>({tag:g.tag,len:mm(g.len),qty:g.qty}));
   const list=[...pats.values()].map(({p,n})=>{
-    const pcs=[];p.forEach((k,i)=>{for(let j=0;j<k;j++)pcs.push(G[i])});
+    const pcs=[],idx=groups.map((g,i)=>i);if(o.inOrder)idx.sort((x,y)=>groups[x].ord-groups[y].ord);
+    idx.forEach(i=>{for(let j=0;j<p[i];j++)pcs.push(G[i])});
     const sum=p.reduce((s,k,i)=>s+k*groups[i].len,0),cnt=p.reduce((s,k)=>s+k,0);
     return{n,pcs,off:mm(Math.max(0,usable-sum-cnt*kerf))};
-  }).sort((x,y)=>x.off-y.off);
+  });
+  if(!o.inOrder)list.sort((x,y)=>x.off-y.off);
   const total=bars.length*stock,partsLen=groups.reduce((s,g)=>s+g.len*g.qty,0);
   return{errs,stock:mm(stock),kerf:mm(kerf),trim:mm(trim),drop:mm(drop),usable:mm(usable),groups:G,list,count:bars.length,total:mm(total),
     cuts:groups.reduce((s,g)=>s+g.qty,0),waste:1-partsLen/total};

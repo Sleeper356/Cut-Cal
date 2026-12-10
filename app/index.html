@@ -386,28 +386,17 @@ $('#add').onclick=()=>{bs.parts.push({tag:nextTag(),len:'',qty:''});bDrawParts()
 $('#clear').onclick=()=>{bs.parts=[{tag:'A',len:'',qty:''}];$('#sample').hidden=true;bDrawParts();bChanged()};
 ['stock','kerf','trim','drop'].forEach(k=>$('#'+k).addEventListener('input',e=>{const t=e.target.value;bs[k]=t.trim()===''?'':readMM(t);if(k!=='stock')sawDraw();bChanged()}));
 
-// Pattern choice (Manuel): cut every bar with one pattern, Pattern 1 by default; parts not in it go on extra bars
-function patPlan(r,pm){
-  const pats=r.list;let mode=pm==='mix'?'mix':Math.min(+pm||0,pats.length-1),plan=r,extra=[];
-  if(pats.length>1&&mode!=='mix'){
-    const pat=pats[mode],k=new Map();pat.pcs.forEach(g=>k.set(g.tag,(k.get(g.tag)||0)+1));
-    const N=Math.max(...r.groups.filter(g=>k.has(g.tag)).map(g=>Math.ceil(g.qty/k.get(g.tag))));
-    const rest=r.groups.filter(g=>!k.has(g.tag));
-    const r2=rest.length?optimizeBars({stock:r.stock,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:rest.map(g=>({tag:g.tag,len:g.len,qty:String(g.qty)}))},fmtMM):{list:[],count:0};
-    extra=r.groups.filter(g=>k.has(g.tag)&&N*k.get(g.tag)>g.qty).map(g=>[g.tag,N*k.get(g.tag)-g.qty]);
-    const count=N+r2.count,total=count*r.stock,need=r.groups.reduce((s,g)=>s+g.len*g.qty,0);
-    plan={...r,list:[{...pat,n:N,main:true},...r2.list],count,total,waste:1-need/total};
-  }
-  return{plan,extra,mode}}
+// Cut plan mode (Manuel): 'order' = parts cut in the order entered (default), 'best' = parts mixed between bars for least waste
+const planMode=pm=>pm==='best'||pm==='mix'?'best':'order';
 function bRender(){
   const o=$('#b-out'),errs=[];
   const parts=bs.parts.map((p,i)=>({tag:p.tag||String.fromCharCode(65+i),len:p.lenBad?NaN:p.len,qty:p.qty})).filter(p=>!(p.len===''&&String(p.qty).trim()===''));
-  const r=optimizeBars({stock:bs.stock,kerf:bs.kerf,trim:bs.trim,drop:bs.drop,parts:parts.filter(p=>p.len!=='')},fmtMM);
+  const mode=planMode(bs.pmode),r=optimizeBars({stock:bs.stock,kerf:bs.kerf,trim:bs.trim,drop:bs.drop,parts:parts.filter(p=>p.len!==''),inOrder:mode==='order'},fmtMM);
   if(blank(bs.stock)&&!bs.parts.some(p=>!blank(p.len))){o.innerHTML='<p class="empty">Pick the material, enter the bar length and your parts to see the cutting plan.</p>';return}
   if(r.errs.length){o.innerHTML=`<div class="card">${r.errs.map(e=>`<p class="err">${esc(e)}</p>`).join('')}</div>`;return}
   if(!r.groups.length){o.innerHTML='<p class="empty">Add parts to see the cutting plan.</p>';return}
-  const pats=r.list,{plan,extra,mode}=patPlan(r,bs.pmode);
-  const pickHTML=pats.length>1?`<div class="shapes" id="b-pmode" role="group" aria-label="Pattern choice" style="margin:0 0 12px">${pats.map((_,i)=>`<button aria-pressed="${mode===i}" data-pm="${i}">Pattern ${i+1} on every bar</button>`).join('')}<button aria-pressed="${mode==='mix'}" data-pm="mix">Mix patterns (fewest bars, ${r.count})</button></div>`:'';
+  const plan=r;
+  const pickHTML=`<div class="shapes" id="b-pmode" role="group" aria-label="Cut plan" style="margin:0 0 12px"><button aria-pressed="${mode==='order'}" data-pm="order">Cut in order</button><button aria-pressed="${mode==='best'}" data-pm="best">Best fit (least waste)</button></div><p class="note" style="margin:-4px 0 12px">${mode==='order'?'Parts are cut in the order you entered them: all of A, then B, and so on.':'Parts are mixed between bars to use the least material.'}</p>`;
   const pc=v=>(v/r.stock*100).toFixed(3)+'%';
   const barHTML=pat=>{let h='';
     if(r.trim)h+=`<i class="t" style="width:${pc(r.trim)}" title="Start trim"></i>`;
@@ -429,20 +418,18 @@ function bRender(){
   <p class="wt" style="margin:-6px 0 14px">${(()=>{const m=matInfo();if(tubeBad())return '<span class="err">Check the material: the wall is too thick for this size.</span>';return esc(m.desc+(bs.mat.note?', '+bs.mat.note:''))+(m.kgPerMM?` · ≈ ${esc(wtTxt(m.kgPerMM*plan.total))} of stock`:'')})()}</p>
   <h2>Cutting plan</h2>
   ${pickHTML}
-  ${extra.length?`<p class="note" style="margin:0 0 10px">Spare parts from cutting every bar the same: ${extra.map(([t,n])=>`${esc(t)} × ${n}`).join(', ')}</p>`:''}
-  ${plan.list.map((pat,i)=>`<div class="pat"><h3><span>${plan===r?'Pattern '+(i+1):pat.main?'Pattern '+(mode+1)+' on every bar':'Extra bars for parts not in Pattern '+(mode+1)}</span><span class="num">× ${pat.n} bar${pat.n>1?'s':''}</span></h3>${barHTML(pat)}
+  ${plan.list.map((pat,i)=>`<div class="pat"><h3><span>Pattern ${i+1}</span><span class="num">× ${pat.n} bar${pat.n>1?'s':''}</span></h3>${barHTML(pat)}
     <ul class="cuts">${counts(pat).map(([g,k])=>`<li><b>${esc(g.tag)}</b> ${esc(fmtMM(g.len))} × ${k}</li>`).join('')}<li>Offcut <b>${esc(offTxt(pat))}</b></li></ul></div>`).join('')}
   <div class="acts" style="margin-top:14px"><button class="btn pri" id="b-add">Add to order list</button><button class="btn" id="b-copy">Copy cut list</button><button class="btn" id="b-print">Print</button></div>
-  <p class="note">Plan from a best-fill search per bar, checked against first-fit decreasing. Offcut is what is left after the last cut.</p>`;
+  <p class="note">${mode==='order'?'Cut in order starts a new bar when the next part does not fit.':'Best fit: best-fill search per bar, checked against first-fit decreasing.'} Offcut is what is left after the last cut.</p>`;
   $('#b-copy').onclick=()=>{
-    const lines=[matInfo().desc+(bs.mat.note?', '+bs.mat.note:''),`Cut list: ${plan.count} × ${fmtMM(r.stock)} bars, ${saws.some(w=>w.name===bs.saw)&&$('#saws [aria-pressed=true]')?'saw '+bs.saw+', ':''}kerf ${fmtMM(r.kerf)}, start trim ${fmtMM(r.trim)}${r.drop?`, end drop ${fmtMM(r.drop)}`:''}`,`Waste ${(plan.waste*100).toFixed(1)}%`,''];
-    plan.list.forEach((pat,i)=>lines.push(`${plan===r?'Pattern '+(i+1):pat.main?'Pattern '+(mode+1)+' (every bar)':'Extra'} × ${pat.n}: `+counts(pat).map(([g,k])=>`${g.tag} ${fmtMM(g.len)}×${k}`).join(', ')+` | offcut ${offTxt(pat)}`));
-    if(extra.length)lines.push('',`Spare parts: ${extra.map(([t,n])=>`${t} × ${n}`).join(', ')}`);
+    const lines=[matInfo().desc+(bs.mat.note?', '+bs.mat.note:''),`Cut list: ${plan.count} × ${fmtMM(r.stock)} bars, ${saws.some(w=>w.name===bs.saw)&&$('#saws [aria-pressed=true]')?'saw '+bs.saw+', ':''}kerf ${fmtMM(r.kerf)}, start trim ${fmtMM(r.trim)}${r.drop?`, end drop ${fmtMM(r.drop)}`:''}`,`Waste ${(plan.waste*100).toFixed(1)}%`,mode==='order'?'Cut in order':'Best fit',''];
+    plan.list.forEach((pat,i)=>lines.push(`Pattern ${i+1} × ${pat.n}: `+counts(pat).map(([g,k])=>`${g.tag} ${fmtMM(g.len)}×${k}`).join(', ')+` | offcut ${offTxt(pat)}`));
     copy(lines.join('\n'))};
-  document.querySelectorAll('#b-pmode [data-pm]').forEach(b=>b.onclick=()=>{bs.pmode=b.dataset.pm==='mix'?'mix':+b.dataset.pm;bSave();bRender()});
+  document.querySelectorAll('#b-pmode [data-pm]').forEach(b=>b.onclick=()=>{bs.pmode=b.dataset.pm;bSave();bRender()});
   $('#b-print').onclick=()=>{try{print()}catch(e){}};
   $('#b-add').onclick=()=>{const m=matInfo();
-    oAdd({kind:'bar',desc:m.desc,note:bs.mat.note||'',len:r.stock,qty:plan.count,kgPerMM:m.kgPerMM,cut:{pmode:mode,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:r.groups.map(g=>({tag:g.tag,len:g.len,qty:g.qty}))}});};
+    oAdd({kind:'bar',desc:m.desc,note:bs.mat.note||'',len:r.stock,qty:plan.count,kgPerMM:m.kgPerMM,cut:{pmode:mode,kerf:r.kerf,trim:r.trim,drop:r.drop,parts:parts.filter(p=>p.len!=='').map(p=>({tag:p.tag,len:p.len,qty:Math.round(parse(p.qty))}))}});};
 }
 
 /* ================= STANDARD SIZES ================= */
@@ -558,14 +545,14 @@ const lenTxt=mm=>{if(unit!=='in')return mm>=1000?`${+(mm/1000).toFixed(3)} m`:`$
   const i=mm/IN,ft=Math.floor((i+1e-6)/12),r=i-ft*12;return ft?(Math.abs(r)<.01?`${ft}′`:`${ft}′ ${inTxt(r*IN)}″`):`${inTxt(mm)}″`};
 function oAdd(it){
   const same=order.find(o=>o.kind===it.kind&&o.desc===it.desc&&o.note===it.note&&Math.abs((o.len||0)-(it.len||0))<.01&&Math.abs((o.wid||0)-(it.wid||0))<.01);
-  const pm=x=>x.cut&&x.cut.pmode!==undefined&&x.cut.pmode!=='mix';
-  if(same&&(pm(same)||pm(it)))order.push(it); // a one-pattern plan can't be mixed with another job
+  const pm=x=>x.cut&&planMode(x.cut.pmode??'best')==='order';
+  if(same&&(pm(same)||pm(it)))order.push(it); // an in-order cut list stays its own line
   else if(same){if(same.cut&&it.cut){same.cut.parts=same.cut.parts.concat(it.cut.parts);oRecalc(same)}else same.qty+=it.qty}else order.push(it);
   store('cc.order',order);oBadge();toast(`Added ${it.qty} × ${it.desc}`);
 }
 // Work the bar count out again from the saved cut parts (used when the stock length changes)
-function oRecalc(o){if(!o.cut)return;const r=CutCore.optimizeBars({stock:o.len,kerf:o.cut.kerf,trim:o.cut.trim,drop:o.cut.drop||0,parts:o.cut.parts.map(p=>({...p,qty:String(p.qty)}))},fmtMM);
-  if(r.errs.length){o.err=r.errs[0]}else{o.err='';o.qty=patPlan(r,o.cut.pmode??'mix').plan.count}}
+function oRecalc(o){if(!o.cut)return;const r=CutCore.optimizeBars({stock:o.len,kerf:o.cut.kerf,trim:o.cut.trim,drop:o.cut.drop||0,parts:o.cut.parts.map(p=>({...p,qty:String(p.qty)})),inOrder:planMode(o.cut.pmode??'best')==='order'},fmtMM);
+  if(r.errs.length){o.err=r.errs[0]}else{o.err='';o.qty=r.count}}
 const lenSel=(o,i)=>{const std=STD_BARS.some(v=>Math.abs(v-o.len)<.01);
   return`<select class="std olen" data-len="${i}" aria-label="Stock length">${STD_BARS.map(v=>`<option value="${v}"${Math.abs(v-o.len)<.01?' selected':''}>${esc(lenTxt(v))} length</option>`).join('')}${std?'':`<option value="${o.len}" selected>${esc(lenTxt(o.len))} length</option>`}<option value="other">Other length…</option></select>`};
 function oBadge(){$('#o-badge').textContent=order.length||''}
