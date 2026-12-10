@@ -251,6 +251,7 @@ nav a[aria-current=page]{color:var(--acc2)}
         <div class="stat"><b id="s-spare">–</b><span>spare parts</span></div>
       </div>
       <p class="err" id="s-msg" hidden></p>
+      <div class="seg" role="group" aria-label="Nest position" id="s-pos" style="margin:0 0 10px;display:inline-flex"><button data-pos="center">Center on sheet</button><button data-pos="corner">Push to corner</button></div>
       <div class="fig"><svg id="draw" role="img" aria-label="Sheet layout drawing"></svg></div>
       <div class="legend"><span><i style="background:var(--part)"></i>As entered</span><span><i style="background:var(--rot)"></i>Rotated 90°</span><span><i style="background:var(--sheet)"></i>Offcut</span></div>
       <p class="note" id="s-detail"></p>
@@ -644,6 +645,10 @@ function sReadField(k){
   store('cc.sheet3',ss);
 }
 let sLast={count:0,parts:[]};
+let nestPos=load('cc.nestPos','center'); // Manuel: centered by default, corner as an option
+function sPosBtns(){document.querySelectorAll('#s-pos button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pos===nestPos))}
+$('#s-pos').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;nestPos=b.dataset.pos;store('cc.nestPos',nestPos);sPosBtns();sCalc()});
+sPosBtns();
 function sDraw(r){
   const s=$('#draw'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
   if(!(ss.sheetL>0&&ss.sheetW>0)){s.innerHTML='';return}
@@ -653,7 +658,7 @@ function sDraw(r){
   let h=`<rect x="${ox}" y="${oy}" width="${ss.sheetL*k}" height="${ss.sheetW*k}" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.5"/>`;
   if(ss.margin>0)h+=`<rect x="${ox+ss.margin*k}" y="${oy+ss.margin*k}" width="${Math.max(0,(ss.sheetL-2*ss.margin)*k)}" height="${Math.max(0,(ss.sheetW-2*ss.margin)*k)}" fill="none" stroke="var(--ink)" stroke-dasharray="4 3" stroke-width=".8" opacity=".5"/>`;
   // center the nest on the sheet: split the leftover evenly on both sides
-  let cx=0,cy=0;if(r.parts.length){const m=+ss.margin||0,x0=Math.min(...r.parts.map(p=>p.x)),y0=Math.min(...r.parts.map(p=>p.y)),x1=Math.max(...r.parts.map(p=>p.x+p.l)),y1=Math.max(...r.parts.map(p=>p.y+p.w));cx=Math.max(0,((ss.sheetL-m-x1)-(x0-m))/2);cy=Math.max(0,((ss.sheetW-m-y1)-(y0-m))/2)}
+  let cx=0,cy=0;if(r.parts.length&&nestPos==='center'){const m=+ss.margin||0,x0=Math.min(...r.parts.map(p=>p.x)),y0=Math.min(...r.parts.map(p=>p.y)),x1=Math.max(...r.parts.map(p=>p.x+p.l)),y1=Math.max(...r.parts.map(p=>p.y+p.w));cx=Math.max(0,((ss.sheetL-m-x1)-(x0-m))/2);cy=Math.max(0,((ss.sheetW-m-y1)-(y0-m))/2)}
   r.parts.forEach((p,i)=>{h+=`<rect x="${ox+(p.x+cx)*k}" y="${oy+(p.y+cy)*k}" width="${Math.max(.5,p.l*k)}" height="${Math.max(.5,p.w*k)}" fill="${p.rot?'var(--rot)':'var(--part)'}" stroke="var(--ink)" stroke-width=".8" opacity="${i<show?1:.35}"/>`});
   const fs=W<360?11:12;
   h+=`<text x="${ox+ss.sheetL*k/2}" y="${oy+ss.sheetW*k+16}" text-anchor="middle" font-size="${fs}" fill="var(--mute)">${esc(fmtMM(ss.sheetL))}</text>`;
