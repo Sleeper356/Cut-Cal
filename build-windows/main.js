@@ -1,0 +1,88 @@
+const {app,BrowserWindow,Menu,shell,ipcMain}=require('electron');
+const path=require('path'),fs=require('fs'),os=require('os');
+function create(){
+  const w=new BrowserWindow({width:1280,height:860,minWidth:360,minHeight:500,title:'Cut Calc',icon:path.join(__dirname,'app','icon-512.png'),autoHideMenuBar:true,backgroundColor:'#ffffff',
+    webPreferences:{contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.js')}});
+  w.loadFile(path.join(__dirname,'app','index.html'));
+  const ext=url=>/^(https?|mailto):/i.test(url);
+  w.webContents.setWindowOpenHandler(({url})=>{if(ext(url))shell.openExternal(url);return{action:'deny'}});
+  w.webContents.on('will-navigate',(e,url)=>{if(ext(url)){e.preventDefault();shell.openExternal(url)}});
+}
+// ---- Updates: newest GitHub release first, then the "Cut Calc Installer" folder on the Desktop ----
+const UPD=(()=>{try{return JSON.parse(fs.readFileSync(path.join(__dirname,'update.json'),'utf8'))}catch(e){return{}}})();
+const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false};
+const clean=v=>String(v||'').trim().replace(/^v/i,'');
+async function fromGitHub(){
+  if(!UPD.owner||!UPD.repo)return null;
+  const r=await fetch(`https://api.github.com/repos/${UPD.owner}/${UPD.repo}/releases/latest`,{headers:{'Accept':'application/vnd.github+json','User-Agent':'CutCalc'}});
+  if(!r.ok)return null;
+  const j=await r.json(),a=(j.assets||[]).find(x=>/\.exe$/i.test(x.name));
+  return a?{version:clean(j.tag_name),url:a.browser_download_url,name:a.name,size:a.size}:null;
+}
+function findFolder(){
+  const home=os.homedir(),c=[path.join(app.getPath('desktop'),'Cut Calc Installer'),path.join(home,'OneDrive','Desktop','Cut Calc Installer'),path.join(home,'Desktop','Cut Calc Installer')];
+  return c.find(d=>fs.existsSync(path.join(d,'version.txt')));
+}
+function fromFolder(){const dir=findFolder();if(!dir)return null;return{version:clean(fs.readFileSync(path.join(dir,'version.txt'),'utf8')),dir}}
+async function best(){
+  let g=null;try{g=await fromGitHub()}catch(e){}
+  const f=fromFolder();
+  if(g&&f)return newer(f.version,g.version)?f:g;
+  return g||f;
+}
+ipcMain.handle('update-check',async()=>{
+  const cur=app.getVersion(),b=await best();
+  if(!b)return{state:'none',current:cur};
+  return{state:newer(b.version,cur)?'available':'latest',current:cur,latest:b.version};
+});
+ipcMain.handle('update-install',async(ev)=>{
+  const b=await best();if(!b)return{ok:false,msg:'No update found.'};
+  const v=b.version;let exe;
+  if(b.url){
+    exe=path.join(os.tmpdir(),`Cut Calc Setup ${v}.exe`);
+    const r=await fetch(b.url,{headers:{'User-Agent':'CutCalc'}});if(!r.ok)return{ok:false,msg:'Download failed. Check the internet connection.'};
+    const total=+r.headers.get('content-length')||b.size||0,out=fs.createWriteStream(exe),rd=r.body.getReader();let got=0,last=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;out.write(Buffer.from(value));got+=value.length;
+      const pct=total?Math.floor(got*100/total):0;if(pct>=last+5){last=pct;ev.sender.send('update-progress',pct)}}
+    await new Promise(res=>out.end(res));
+  }else{
+    exe=path.join(b.dir,`Cut Calc Setup ${v}.exe`);
+    if(!fs.existsSync(exe)){
+      const parts=[];for(let i=0;fs.existsSync(path.join(b.dir,'setup.part'+i));i++)parts.push(path.join(b.dir,'setup.part'+i));
+      if(!parts.length)return{ok:false,msg:'No installer found in the update folder.'};
+      exe=path.join(os.tmpdir(),`Cut Calc Setup ${v}.exe`);
+      const out=fs.createWriteStream(exe);
+      for(const p of parts){await new Promise((res,rej)=>{const r=fs.createReadStream(p);r.on('error',rej);r.on('end',res);r.pipe(out,{end:false})})}
+      await new Promise(res=>out.end(res));
+    }
+  }
+  const err=await shell.openPath(exe);
+  if(err)return{ok:false,msg:'Could not start the installer: '+err};
+  setTimeout(()=>app.quit(),800);
+  return{ok:true,msg:`Installing version ${v}…`};
+});
+ipcMain.handle('app-version',()=>app.getVersion());
+// ---- Email through Outlook (classic Outlook via COM), fall back to the default mail app ----
+ipcMain.handle('email-outlook',async(_e,{to,subject,body})=>{
+  const b64=v=>Buffer.from(String(v||''),'utf8').toString('base64');
+  const ps=`$ErrorActionPreference='Stop'
+$d=[Text.Encoding]::UTF8
+$to=$d.GetString([Convert]::FromBase64String('${b64(to)}'))
+$sub=$d.GetString([Convert]::FromBase64String('${b64(subject)}'))
+$body=$d.GetString([Convert]::FromBase64String('${b64(body)}'))
+$o=New-Object -ComObject Outlook.Application
+$m=$o.CreateItem(0)
+$m.To=$to;$m.Subject=$sub;$m.Body=$body
+$m.Display()`;
+  const enc=Buffer.from(ps,'utf16le').toString('base64');
+  const ok=await new Promise(res=>{
+    const {execFile}=require('child_process');
+    execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',enc],{windowsHide:true,timeout:60000},err=>res(!err));
+  });
+  if(ok)return{ok:true,via:'outlook'};
+  const q=`mailto:${encodeURIComponent(to||'').replace(/%40/g,'@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  try{await shell.openExternal(q);return{ok:true,via:'mailto'}}catch(e){return{ok:false}}
+});
+Menu.setApplicationMenu(null);
+app.whenReady().then(create);
+app.on('window-all-closed',()=>app.quit());
