@@ -4,4 +4,4 @@
 3. npx electron-builder --win --x64 --dir
 4. node seticon.mjs "dist/win-unpacked/Cut Calc.exe" build/icon.ico
 5. makensis installer.nsi   (apt install nsis)  -> dist/Cut Calc Setup <version>.exe
-6. Bump "version" in package.json and installer.nsi, then publish a GitHub release tagged v<version> with the .exe attached.
+6. Bump "version" in package.json and installer.nsi, copy the exe to releases/Cut-Calc-Setup.exe and update releases/latest.json. The program reads latest.json to find updates.

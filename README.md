@@ -9,6 +9,6 @@ A workshop calculator for steel fabrication:
 
 ## Download
 
-Get the newest **Cut Calc Setup** from [Releases](../../releases/latest). Windows may say "Windows protected your PC" because the installer isn't signed: click **More info**, then **Run anyway**.
+**[Download Cut Calc for Windows](https://github.com/Sleeper356/Cut-Cal/raw/main/releases/Cut-Calc-Setup.exe)** (always the newest version). Windows may say "Windows protected your PC" because the installer isn't signed: click **More info**, then **Run anyway**.
 
 The program checks this page for new versions and shows an **Install** button when one is out.

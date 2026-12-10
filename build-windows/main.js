@@ -14,6 +14,10 @@ const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);
 const clean=v=>String(v||'').trim().replace(/^v/i,'');
 async function fromGitHub(){
   if(!UPD.owner||!UPD.repo)return null;
+  // 1) releases/latest.json in the repository (how Claude publishes updates)
+  try{const r=await fetch(`https://raw.githubusercontent.com/${UPD.owner}/${UPD.repo}/main/releases/latest.json?t=${Date.now()}`,{headers:{'User-Agent':'CutCalc','Cache-Control':'no-cache'}});
+    if(r.ok){const j=await r.json();if(j.version&&j.file)return{version:clean(j.version),url:`https://github.com/${UPD.owner}/${UPD.repo}/raw/main/releases/${encodeURIComponent(j.file)}`,size:j.size||0}}}catch(e){}
+  // 2) a GitHub release with an .exe attached
   const r=await fetch(`https://api.github.com/repos/${UPD.owner}/${UPD.repo}/releases/latest`,{headers:{'Accept':'application/vnd.github+json','User-Agent':'CutCalc'}});
   if(!r.ok)return null;
   const j=await r.json(),a=(j.assets||[]).find(x=>/\.exe$/i.test(x.name));
