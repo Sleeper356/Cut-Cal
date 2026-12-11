@@ -2,7 +2,7 @@ Unicode true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 Name "CutPilot"
-OutFile "dist/Cut Calc Setup 1.8.0.exe"
+OutFile "dist/Cut Calc Setup 1.8.1.exe"
 InstallDir "$LOCALAPPDATA\Programs\Cut Calc"
 InstallDirRegKey HKCU "Software\CutCalc" "InstallDir"
 RequestExecutionLevel user
@@ -17,11 +17,11 @@ RequestExecutionLevel user
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "1.8.0.0"
+VIProductVersion "1.8.1.0"
 VIAddVersionKey "ProductName" "CutPilot"
 VIAddVersionKey "FileDescription" "CutPilot Setup"
-VIAddVersionKey "FileVersion" "1.8.0"
-VIAddVersionKey "ProductVersion" "1.8.0"
+VIAddVersionKey "FileVersion" "1.8.1"
+VIAddVersionKey "ProductVersion" "1.8.1"
 VIAddVersionKey "LegalCopyright" ""
 Section "Install"
   SetOutPath "$INSTDIR"
@@ -40,7 +40,7 @@ Section "Install"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
   !define UK "Software\Microsoft\Windows\CurrentVersion\Uninstall\CutCalc"
   WriteRegStr HKCU "${UK}" "DisplayName" "CutPilot"
-  WriteRegStr HKCU "${UK}" "DisplayVersion" "1.8.0"
+  WriteRegStr HKCU "${UK}" "DisplayVersion" "1.8.1"
   WriteRegStr HKCU "${UK}" "Publisher" "CutPilot"
   WriteRegStr HKCU "${UK}" "DisplayIcon" "$INSTDIR\Cut Calc.exe"
   WriteRegStr HKCU "${UK}" "UninstallString" '"$INSTDIR\Uninstall Cut Calc.exe"'
